@@ -46,6 +46,7 @@ export interface ParsedMarkdownDocument {
 export interface MarkdownResolveOptions {
   locale?: GuideLocale;
   assetExists?: (relPath: string) => boolean;
+  assetVersion?: string | null;
 }
 
 const DSCRIPT_TONES: Record<string, 'green' | 'blue' | 'yellow' | 'red' | 'default'> = {
@@ -191,14 +192,22 @@ function resolveAssetPathWithFallback(
   return resolvedPosix;
 }
 
-function encodeAssetUrl(relPath: string): string {
-  return (
+function normalizeAssetVersion(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return /^[A-Za-z0-9._-]+$/.test(trimmed) ? trimmed.slice(0, 16) : null;
+}
+
+function encodeAssetUrl(relPath: string, assetVersion?: string | null): string {
+  const base =
     '/guide-assets/' +
     relPath
       .split('/')
       .map((seg) => encodeURIComponent(seg))
-      .join('/')
-  );
+      .join('/');
+  const ver = normalizeAssetVersion(assetVersion);
+  return ver ? `${base}?v=${encodeURIComponent(ver)}` : base;
 }
 
 /**
@@ -251,7 +260,7 @@ export function resolveMarkdownHref(
 
   if (IMAGE_EXT_RE.test(resolvedPosix)) {
     const assetRel = resolveAssetPathWithFallback(resolvedPosix, locale, options?.assetExists);
-    return { href: `${encodeAssetUrl(assetRel)}${rawHash}`, external: false };
+    return { href: `${encodeAssetUrl(assetRel, options?.assetVersion)}${rawHash}`, external: false };
   }
 
   // Avoid double `/ru/ru/...` if a Russian doc explicitly linked `/ru/guides/...`
@@ -283,7 +292,7 @@ export function resolveMarkdownImageSrc(
   if (resolvedPosix.startsWith('..')) return '';
 
   const assetRel = resolveAssetPathWithFallback(resolvedPosix, locale, options?.assetExists);
-  return encodeAssetUrl(assetRel);
+  return encodeAssetUrl(assetRel, options?.assetVersion);
 }
 
 const ALLOWED_HTML_TOKEN_RE =

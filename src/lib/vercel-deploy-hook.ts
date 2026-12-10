@@ -3,10 +3,14 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 
 export const SAME_STATE_COOLDOWN_MS = 60 * 60 * 1000;
-export const ANY_DEPLOY_COOLDOWN_MS = 10 * 60 * 1000;
+export const ANY_DEPLOY_COOLDOWN_MS = 2 * 60 * 1000;
 const MAX_DEPLOYED_STATES = 64;
 const HOOK_TIMEOUT_MS = 15_000;
-const HOOK_STATE_FILE = path.join(process.cwd(), 'cache', 'vercel-hook-state.json');
+
+function getHookStateFile(): string {
+  const override = (process.env.VERCEL_HOOK_STATE_FILE || '').trim();
+  return override || path.join(process.cwd(), 'cache', 'vercel-hook-state.json');
+}
 
 interface PersistedHookState {
   lastDeployAt: number;
@@ -86,7 +90,7 @@ async function ensurePersistedStateLoaded(): Promise<void> {
   if (!st.stateLoadPromise) {
     st.stateLoadPromise = (async () => {
       try {
-        const raw = await fsp.readFile(HOOK_STATE_FILE, 'utf8');
+        const raw = await fsp.readFile(getHookStateFile(), 'utf8');
         const parsed = JSON.parse(raw) as Partial<PersistedHookState>;
         if (typeof parsed.lastDeployAt === 'number' && Number.isFinite(parsed.lastDeployAt) && parsed.lastDeployAt > 0) {
           st.lastDeployAt = parsed.lastDeployAt;
@@ -120,12 +124,13 @@ async function persistState(): Promise<void> {
     pendingState: st.pendingState,
     ...(st.pendingForce ? { pendingForce: true } : {}),
   };
-  const tmpPath = `${HOOK_STATE_FILE}.tmp.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}`;
+  const hookStateFile = getHookStateFile();
+  const tmpPath = `${hookStateFile}.tmp.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}`;
   try {
-    await fsp.mkdir(path.dirname(HOOK_STATE_FILE), { recursive: true });
+    await fsp.mkdir(path.dirname(hookStateFile), { recursive: true });
     await fsp.writeFile(tmpPath, JSON.stringify(payload), { mode: 0o600 });
     await fsp.chmod(tmpPath, 0o600);
-    await fsp.rename(tmpPath, HOOK_STATE_FILE);
+    await fsp.rename(tmpPath, hookStateFile);
   } catch (err) {
     await fsp.unlink(tmpPath).catch(() => {});
     console.warn('[guide vercel-hook] Could not persist vercel-hook-state.json:', (err as Error)?.message || err);
@@ -264,9 +269,15 @@ export async function retryPendingVercelDeploy(currentStateKey: string): Promise
 
   await ensurePersistedStateLoaded();
   const st = getHookState();
-  if (!st.pendingState) return null;
+  const hasDrift = Boolean(
+    currentStateKey &&
+      !currentStateKey.endsWith('@unknown') &&
+      st.lastDeployedState &&
+      st.lastDeployedState !== currentStateKey
+  );
+  if (!st.pendingState && !hasDrift) return null;
 
-  return triggerVercelDeployHook(currentStateKey || st.pendingState, {
+  return triggerVercelDeployHook(currentStateKey || st.pendingState || '', {
     respectSameStateCooldown: !st.pendingForce,
     respectAnyDeployCooldown: true,
   });

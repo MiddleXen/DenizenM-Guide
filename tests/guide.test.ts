@@ -18,7 +18,14 @@ import { parseMarkdownDocument, resolveMarkdownHref, resolveMarkdownImageSrc } f
 import { searchGuides } from '../src/lib/search';
 import { decodeHashId, pickActiveHeadingId } from '../src/lib/toc-scrollspy';
 import { normalizeGuideSlug, ownGet, safeResolveInside, slugToHref, slugifyHeading } from '../src/lib/util';
-import { buildSourceStateKey, isValidHttpsUrl } from '../src/lib/vercel-deploy-hook';
+import {
+  _resetVercelHookStateForTests,
+  ANY_DEPLOY_COOLDOWN_MS,
+  buildSourceStateKey,
+  isValidHttpsUrl,
+  retryPendingVercelDeploy,
+  triggerVercelDeployHook,
+} from '../src/lib/vercel-deploy-hook';
 
 test('parseMarkdownDocument handles frontmatter, dscript variants, callouts, localization, and XSS safety', () => {
   const md = `---
@@ -180,6 +187,28 @@ test('resolveMarkdownHref and image fallback resolve EN/RU links, images, and re
   });
   assert.equal(imgLocalized, '/guide-assets/ru/guides/first-steps/images/demo.png');
 
+  // Cache-busting ?v=<commit> appends cleanly to both <img> and linked image hrefs (preserving #hash)
+  const imgVersioned = resolveMarkdownImageSrc('images/demo.png', 'guides/first-steps/task-script.md', {
+    locale: 'ru',
+    assetExists: () => false,
+    assetVersion: '94744cb',
+  });
+  assert.equal(imgVersioned, '/guide-assets/guides/first-steps/images/demo.png?v=94744cb');
+
+  const hrefVersioned = resolveMarkdownHref('images/thediscord.png#zoom', 'guides/first-steps/problem-solving.md', DEFAULT_GUIDE_CONFIG, {
+    assetVersion: '94744cb',
+  });
+  assert.deepEqual(hrefVersioned, {
+    href: '/guide-assets/guides/first-steps/images/thediscord.png?v=94744cb#zoom',
+    external: false,
+  });
+
+  // Invalid characters in assetVersion are safely ignored
+  const imgUnsafeVer = resolveMarkdownImageSrc('images/demo.png', 'guides/first-steps/task-script.md', {
+    assetVersion: 'bad/ver?x=1',
+  });
+  assert.equal(imgUnsafeVer, '/guide-assets/guides/first-steps/images/demo.png');
+
   // assetManifest mode resolves localized overrides & EN fallback without touching disk assetsDir (Vercel serverless path)
   const manifestTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'denizenm-guide-manifest-'));
   try {
@@ -190,14 +219,14 @@ test('resolveMarkdownHref and image fallback resolve EN/RU links, images, and re
     const manifestIndex = loadGuideIndexFromDir(manifestTmp, {
       repo: 'test/repo',
       branch: 'main',
-      commit: null,
+      commit: '94744cb1234567890abcdef1234567890abcdef1',
       assetsDir: null,
       assetManifest: new Set(['guides/a.png', 'guides/b.png', 'ru/guides/b.png']),
     });
     const ruHome = ownGet(manifestIndex.byLocale.ru.pagesBySlug, '');
     assert.ok(ruHome);
-    assert.match(ruHome.html, /src="\/guide-assets\/guides\/a\.png"/);
-    assert.match(ruHome.html, /src="\/guide-assets\/ru\/guides\/b\.png"/);
+    assert.match(ruHome.html, /src="\/guide-assets\/guides\/a\.png\?v=94744cb"/);
+    assert.match(ruHome.html, /src="\/guide-assets\/ru\/guides\/b\.png\?v=94744cb"/);
   } finally {
     fs.rmSync(manifestTmp, { recursive: true, force: true });
   }
@@ -251,10 +280,11 @@ test('full synced EN + RU guide corpus loads with zero broken links, assets, or 
   assert.ok(fs.existsSync(path.join(contentDir, 'index.md')), 'synced index.md must exist');
   assert.ok(fs.existsSync(path.join(contentDir, 'ru', 'index.md')), 'synced ru/index.md must exist');
 
+  const testCommit = '94744cb000000000000000000000000000000000';
   const index = loadGuideIndexFromDir(contentDir, {
     repo: 'MiddleXen/DenizenM-Guide-Content',
     branch: 'main',
-    commit: null,
+    commit: testCommit,
     assetsDir: assetManifest ? null : assetsDir,
     assetManifest,
   });
@@ -316,7 +346,10 @@ test('full synced EN + RU guide corpus loads with zero broken links, assets, or 
       for (const m of page.html.matchAll(/href="([^"]+)"/g)) {
         const href = m[1];
         if (href.startsWith('/guide-assets/')) {
-          const rel = decodeURIComponent(href.slice('/guide-assets/'.length).split('#')[0]);
+          const withoutHash = href.slice('/guide-assets/'.length).split('#')[0];
+          const [rawRel, rawQuery] = withoutHash.split('?');
+          assert.equal(rawQuery, 'v=94744cb', `Missing asset version query on linked asset ${href} on ${locale}:${slug}`);
+          const rel = decodeURIComponent(rawRel);
           assert.ok(fs.existsSync(path.join(assetsDir, rel)), `Missing linked asset ${rel} on ${locale}:${slug}`);
         } else if (href.startsWith('#') && href.length > 1) {
           const hash = decodeURIComponent(href.slice(1));
@@ -338,7 +371,9 @@ test('full synced EN + RU guide corpus loads with zero broken links, assets, or 
       for (const m of page.html.matchAll(/src="([^"]+)"/g)) {
         const src = m[1];
         if (src.startsWith('/guide-assets/')) {
-          const rel = decodeURIComponent(src.slice('/guide-assets/'.length));
+          const [rawRel, rawQuery] = src.slice('/guide-assets/'.length).split('?');
+          assert.equal(rawQuery, 'v=94744cb', `Missing asset version query on image ${src} on ${locale}:${slug}`);
+          const rel = decodeURIComponent(rawRel);
           assert.ok(fs.existsSync(path.join(assetsDir, rel)), `Missing image ${rel} on ${locale}:${slug}`);
         }
       }
@@ -633,9 +668,19 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
 
   const pageViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuidePageView.tsx'), 'utf8');
   assert.match(pageViewSrc, /<RightToc[\s\S]*key=/);
+  assert.doesNotMatch(pageViewSrc, /<MetaLink\b/);
+
+  const searchViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SearchPageView.tsx'), 'utf8');
+  const searchHeaderSrc = searchViewSrc.split('<h1')[0];
+  assert.doesNotMatch(searchHeaderSrc, /<MetaLink\b/);
+  assert.match(searchViewSrc, /<MetaLink\b/);
+
+  const shellSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideShell.tsx'), 'utf8');
+  assert.match(shellSrc, /<MetaLink\b/);
 
   const footerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideFooter.tsx'), 'utf8');
   assert.doesNotMatch(footerSrc, /\/api\/search|footerSearch|footerSearchApi/);
+  assert.match(footerSrc, /<MetaLink\b/);
   assert.match(footerSrc, /Denizen-Beginners-Guide\/blob\/master\/LICENSE\.txt/);
   assert.match(footerSrc, /DenizenM-Guide\/blob\/main\/LICENSE/);
 
@@ -644,4 +689,67 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(cssSrc, /font-variant-ligatures:\s*none/);
   assert.match(cssSrc, /"calt"\s*0/);
   assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
+});
+
+test('vercel-deploy-hook uses 2-minute cooldown and catches up drifted deployed state', async () => {
+  assert.equal(ANY_DEPLOY_COOLDOWN_MS, 2 * 60 * 1000);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'denizenm-guide-hook-'));
+  const statePath = path.join(tmpDir, 'vercel-hook-state.json');
+  const prevHook = process.env.VERCEL_DEPLOY_HOOK;
+  const prevStateFile = process.env.VERCEL_HOOK_STATE_FILE;
+  const prevVercel = process.env.VERCEL;
+  const origFetch = globalThis.fetch;
+
+  let fetchCalls = 0;
+  try {
+    delete process.env.VERCEL;
+    process.env.VERCEL_DEPLOY_HOOK = 'https://api.vercel.com/v1/integrations/deploy/test/hook';
+    process.env.VERCEL_HOOK_STATE_FILE = statePath;
+    globalThis.fetch = (async () => {
+      fetchCalls++;
+      return new Response(JSON.stringify({ job: { id: 'ok' } }), { status: 201 });
+    }) as typeof fetch;
+
+    // 1. Fresh state with no previous deploy should NOT fire an unsolicited deploy on retryPendingVercelDeploy
+    _resetVercelHookStateForTests();
+    const freshRes = await retryPendingVercelDeploy('MiddleXen/DenizenM-Guide-Content@aaaaaaa');
+    assert.equal(freshRes, null);
+    assert.equal(fetchCalls, 0);
+
+    // 2. Persisted drift (e.g. update.sh synced VDS from commit A -> commit B) triggers catch-up once past 2-min cooldown
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify({
+        lastDeployAt: Date.now() - ANY_DEPLOY_COOLDOWN_MS - 5_000,
+        lastDeployedState: 'MiddleXen/DenizenM-Guide-Content@aaaaaaa',
+        pendingState: null,
+      })
+    );
+    _resetVercelHookStateForTests();
+    const driftRes = await retryPendingVercelDeploy('MiddleXen/DenizenM-Guide-Content@bbbbbbb');
+    assert.ok(driftRes && driftRes.ok && driftRes.triggered);
+    assert.equal(fetchCalls, 1);
+
+    // 3. Same state now matches lastDeployedState -> no-op
+    const syncedRes = await retryPendingVercelDeploy('MiddleXen/DenizenM-Guide-Content@bbbbbbb');
+    assert.equal(syncedRes, null);
+    assert.equal(fetchCalls, 1);
+
+    // 4. Immediate new commit within 2-min cooldown queues pendingState without firing
+    const coolRes = await triggerVercelDeployHook('MiddleXen/DenizenM-Guide-Content@ccccccc');
+    assert.equal(coolRes.triggered, false);
+    assert.equal(coolRes.skippedReason, 'any-deploy-cooldown');
+    assert.equal(fetchCalls, 1);
+  } finally {
+    _resetVercelHookStateForTests();
+    globalThis.fetch = origFetch;
+    if (prevHook === undefined) delete process.env.VERCEL_DEPLOY_HOOK;
+    else process.env.VERCEL_DEPLOY_HOOK = prevHook;
+    if (prevStateFile === undefined) delete process.env.VERCEL_HOOK_STATE_FILE;
+    else process.env.VERCEL_HOOK_STATE_FILE = prevStateFile;
+    if (prevVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = prevVercel;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

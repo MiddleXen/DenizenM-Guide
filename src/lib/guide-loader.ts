@@ -130,7 +130,8 @@ function buildLocaleIndex(
   localeDir: string,
   locale: GuideLocale,
   config: GuideConfig,
-  assetExists: (relPath: string) => boolean
+  assetExists: (relPath: string) => boolean,
+  assetVersion: string | null = null
 ): LocaleGuideIndex {
   const ui = getUiStrings(locale);
   const groupLabels = locale === 'ru' ? config.sidebarGroupsRu : config.sidebarGroups;
@@ -140,7 +141,7 @@ function buildLocaleIndex(
   for (const relPath of relFiles) {
     const fullPath = path.join(localeDir, relPath);
     const rawMd = fs.readFileSync(fullPath, 'utf8');
-    const parsed = parseMarkdownDocument(rawMd, relPath, config, { locale, assetExists });
+    const parsed = parseMarkdownDocument(rawMd, relPath, config, { locale, assetExists, assetVersion });
     if (parsed.frontmatter.draft) continue;
 
     const slug = normalizeGuideSlug(relPath);
@@ -482,10 +483,11 @@ export function loadGuideIndexFromDir(
     return false;
   };
 
-  const enIndex = buildLocaleIndex(contentDir, 'en', config, assetExists);
+  const assetVersion = meta.commit ? meta.commit.trim().slice(0, 7) : null;
+  const enIndex = buildLocaleIndex(contentDir, 'en', config, assetExists, assetVersion);
   const ruDir = path.join(contentDir, 'ru');
   const ruIndex = fs.existsSync(ruDir)
-    ? buildLocaleIndex(ruDir, 'ru', config, assetExists)
+    ? buildLocaleIndex(ruDir, 'ru', config, assetExists, assetVersion)
     : {
         locale: 'ru' as const,
         pagesBySlug: Object.create(null) as Record<string, GuidePage>,

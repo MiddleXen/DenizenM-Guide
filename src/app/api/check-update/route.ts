@@ -19,7 +19,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
-const CHECK_RELOAD_COOLDOWN_MS = 60_000;
+const CHECK_RELOAD_COOLDOWN_MS = 25_000;
 
 function safeEqual(a: string, b: string): boolean {
   const ha = crypto.createHash('sha256').update(a, 'utf8').digest();

@@ -1,12 +1,11 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ChevronRight, Clock, Terminal } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, Clock } from 'lucide-react';
 import type { GuideConfig, GuidePage } from '@/lib/guide-types';
 import { getUiStrings, localizeHref } from '@/lib/i18n';
 import { slugToHref } from '@/lib/util';
 import { GuideFooter } from './GuideFooter';
 import { LanguageToggle } from './LanguageToggle';
-import { MetaLink } from './MetaLink';
 import { RightToc } from './RightToc';
 import { ThemeDropdown } from './ThemeDropdown';
 
@@ -92,26 +91,13 @@ export function GuidePageView({
           )}
         </ol>
 
-        {/* Right side: Language Toggle (EN/RU) + Meta Docs + Theme Dropdown */}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        {/* Right side: Language Toggle (EN/RU) + Theme Dropdown */}
+        <div className="hidden lg:flex items-center gap-1.5 flex-shrink-0">
           {hasRussian && (
-            <div className="hidden lg:block">
-              <LanguageToggle locale={page.locale} enHref={targetEnHref} ruHref={targetRuHref} />
-            </div>
+            <LanguageToggle locale={page.locale} enHref={targetEnHref} ruHref={targetRuHref} />
           )}
 
-          <MetaLink
-            defaultBaseUrl={config.metaUrl}
-            title={ui.metaDocsTitle}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card-bg)] border border-[var(--table-border)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
-          >
-            <Terminal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-            <span>{ui.metaShort}</span>
-          </MetaLink>
-
-          <div className="hidden lg:block">
-            <ThemeDropdown locale={page.locale} />
-          </div>
+          <ThemeDropdown locale={page.locale} />
         </div>
       </div>
 

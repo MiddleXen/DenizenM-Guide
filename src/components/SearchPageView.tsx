@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ChevronRight, FileText, Search, Terminal } from 'lucide-react';
+import { ChevronRight, FileText, Search } from 'lucide-react';
 import type { GuideIndex } from '@/lib/guide-types';
 import { getUiStrings, localizeHref, type GuideLocale } from '@/lib/i18n';
 import type { SearchResponse } from '@/lib/search';
@@ -48,23 +48,11 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
           <li className="font-semibold text-[var(--text-page)]">{ui.searchPageTitle}</li>
         </ol>
 
-        <div className="flex items-center gap-1.5">
+        <div className="hidden lg:flex items-center gap-1.5 flex-shrink-0">
           {hasRussian && (
-            <div className="hidden lg:block">
-              <LanguageToggle locale={locale} enHref={enHref} ruHref={ruHref} />
-            </div>
+            <LanguageToggle locale={locale} enHref={enHref} ruHref={ruHref} />
           )}
-          <MetaLink
-            defaultBaseUrl={index.config.metaUrl}
-            title={ui.metaDocsTitle}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card-bg)] border border-[var(--table-border)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
-          >
-            <Terminal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-            <span>{ui.metaShort}</span>
-          </MetaLink>
-          <div className="hidden lg:block">
-            <ThemeDropdown locale={locale} />
-          </div>
+          <ThemeDropdown locale={locale} />
         </div>
       </div>
 
