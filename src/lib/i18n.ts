@@ -67,10 +67,10 @@ export interface GuideUiStrings {
   pagesBadge: (count: number) => string;
   pagesIndexedTitle: (count: number) => string;
   footerSyncedFrom: string;
-  footerLicense: string;
+  footerSiteLicensePrefix: string;
+  footerDenizenLicensePrefix: string;
+  footerLicenseLabel: string;
   footerGuidesRepo: string;
-  footerSearch: string;
-  footerSearchApi: string;
   copyLabel: string;
   copiedLabel: string;
   tableOfContents: string;
@@ -138,10 +138,10 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     pagesBadge: (count) => `${count}p`,
     pagesIndexedTitle: (count) => `${count} guide pages indexed`,
     footerSyncedFrom: 'Guides repository:',
-    footerLicense: '© 2026 MiddleXen · MIT License',
+    footerSiteLicensePrefix: '© 2026 MiddleXen',
+    footerDenizenLicensePrefix: 'Based on Denizen Beginner’s Guide © The Denizen Script Team',
+    footerLicenseLabel: 'MIT License',
     footerGuidesRepo: 'GitHub',
-    footerSearch: 'Search',
-    footerSearchApi: 'Search API',
     copyLabel: 'Copy',
     copiedLabel: 'Copied',
     tableOfContents: 'Table of Contents',
@@ -213,10 +213,10 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     pagesBadge: (count) => `${count} стр.`,
     pagesIndexedTitle: (count) => `Проиндексировано страниц: ${count}`,
     footerSyncedFrom: 'Репозиторий гайдов:',
-    footerLicense: '© 2026 MiddleXen · Лицензия MIT',
+    footerSiteLicensePrefix: '© 2026 MiddleXen',
+    footerDenizenLicensePrefix: 'На основе Denizen Beginner’s Guide © The Denizen Script Team',
+    footerLicenseLabel: 'Лицензия MIT',
     footerGuidesRepo: 'GitHub',
-    footerSearch: 'Поиск',
-    footerSearchApi: 'Search API',
     copyLabel: 'Копировать',
     copiedLabel: 'Скопировано',
     tableOfContents: 'Содержание',

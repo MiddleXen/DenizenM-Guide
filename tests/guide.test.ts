@@ -3,6 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import {
+  META_URL_MIDDLEXEN,
+  META_URL_VERCEL,
+  resolveDefaultMetaUrl,
+  resolveMetaUrlForHost,
+  rewriteMetaHref,
+  rewriteMetaHrefForHost,
+} from '../src/lib/companion-url';
 import { DEFAULT_GUIDE_CONFIG, loadGuideIndexFromDir } from '../src/lib/guide-loader';
 import { getAssetsDir, getContentDir, readAssetsManifest } from '../src/lib/guide-store';
 import { getLocaleFromPathname, getUiStrings, localizeHref, stripLocalePrefix } from '../src/lib/i18n';
@@ -441,7 +449,9 @@ test('searchGuides handles English, Russian, bidirectional layout fallback, empt
     const hiddenPage = ownGet(customIndex.pagesBySlug, 'guides/server/unlisted');
     assert.ok(hiddenPage);
     assert.equal(hiddenPage.html.includes('<!--LOCAL_TOC-->'), false);
-    assert.match(hiddenPage.html, /guide-local-toc/);
+    assert.doesNotMatch(hiddenPage.html, /guide-local-toc/);
+    assert.equal(hiddenPage.headings.length, 1);
+    assert.equal(hiddenPage.headings[0].text, 'Раздел 1');
     assert.equal(hiddenPage.breadcrumbs.length, 3);
 
     const bossPage = ownGet(customIndex.pagesBySlug, 'guides/server/боссы');
@@ -461,5 +471,56 @@ test('searchGuides handles English, Russian, bidirectional layout fallback, empt
     assert.equal(ruSlip.results[0].slug, 'guides/server/боссы');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('companion-url resolves and rewrites Meta links between Vercel and MiddleXen domains', () => {
+  assert.equal(resolveMetaUrlForHost('denizenm-guide.vercel.app'), META_URL_VERCEL);
+  assert.equal(resolveMetaUrlForHost('denizenm-guide-git-main.vercel.app'), META_URL_VERCEL);
+  assert.equal(resolveMetaUrlForHost('denizenm-guide.middlexen.dev'), META_URL_MIDDLEXEN);
+  assert.equal(resolveMetaUrlForHost('DENIZENM-GUIDE.MIDDLEXEN.DEV:443'), META_URL_MIDDLEXEN);
+  assert.equal(resolveMetaUrlForHost('localhost', META_URL_MIDDLEXEN), META_URL_MIDDLEXEN);
+  assert.equal(resolveMetaUrlForHost('evil-vercel.app', META_URL_MIDDLEXEN), META_URL_MIDDLEXEN);
+
+  assert.equal(
+    rewriteMetaHrefForHost('https://denizenm-meta.middlexen.dev/Docs/Commands/if?a=1#top', 'denizenm-guide.vercel.app'),
+    'https://denizenm-meta.vercel.app/Docs/Commands/if?a=1#top'
+  );
+  assert.equal(
+    rewriteMetaHrefForHost('https://denizenm-meta.vercel.app/Docs/Tags', 'denizenm-guide.middlexen.dev'),
+    'https://denizenm-meta.middlexen.dev/Docs/Tags'
+  );
+  assert.equal(
+    rewriteMetaHrefForHost('https://meta.denizenscript.com/Docs/Commands/run', 'denizenm-guide.vercel.app'),
+    'https://denizenm-meta.vercel.app/Docs/Commands/run'
+  );
+  assert.equal(rewriteMetaHref('https://github.com/MiddleXen/DenizenM-Guide', META_URL_VERCEL), null);
+  assert.equal(rewriteMetaHref('https://denizenm-meta.middlexen.dev.evil.com/Docs', META_URL_VERCEL), null);
+
+  // Build-time env detection
+  const prevSite = process.env.NEXT_PUBLIC_SITE_URL;
+  const prevMeta = process.env.NEXT_PUBLIC_META_URL;
+  const prevVercel = process.env.VERCEL;
+  const prevVercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  try {
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.NEXT_PUBLIC_META_URL;
+    process.env.VERCEL = '1';
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = 'denizenm-guide.vercel.app';
+    assert.equal(resolveDefaultMetaUrl('https://denizenm-meta.middlexen.dev'), META_URL_VERCEL);
+
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://denizenm-guide.middlexen.dev';
+    assert.equal(resolveDefaultMetaUrl('https://denizenm-meta.vercel.app'), META_URL_MIDDLEXEN);
+  } finally {
+    if (prevSite === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = prevSite;
+    if (prevMeta === undefined) delete process.env.NEXT_PUBLIC_META_URL;
+    else process.env.NEXT_PUBLIC_META_URL = prevMeta;
+    if (prevVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = prevVercel;
+    if (prevVercelProd === undefined) delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    else process.env.VERCEL_PROJECT_PRODUCTION_URL = prevVercelProd;
   }
 });

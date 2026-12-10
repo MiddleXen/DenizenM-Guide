@@ -1,6 +1,7 @@
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
 import { load as yamlLoad, JSON_SCHEMA } from 'js-yaml';
+import { rewriteMetaHref } from './companion-url';
 import type { GuideConfig, GuideHeading, GuidePage, ToctreeBlock } from './guide-types';
 import {
   highlightDenizenInner,
@@ -220,8 +221,7 @@ export function resolveMarkdownHref(
   if (/^https?:\/\//i.test(trimmed)) {
     let finalUrl = trimmed;
     if (config.rewriteMetaLinks && config.metaUrl) {
-      const metaBase = config.metaUrl.replace(/\/+$/, '');
-      finalUrl = finalUrl.replace(/^https?:\/\/meta\.denizenscript\.com(?=\/|$)/i, metaBase);
+      finalUrl = rewriteMetaHref(finalUrl, config.metaUrl) ?? finalUrl;
     }
     return { href: finalUrl, external: true };
   }
@@ -536,9 +536,8 @@ export function parseMarkdownDocument(
     }
 
     if (infoLower === 'eval_rst') {
-      if (token.content.includes('.. contents::')) {
-        return '\n<!--LOCAL_TOC-->\n';
-      }
+      // Inline table-of-contents directives (`.. contents::`) are omitted because
+      // the sticky right-hand outline sidebar provides navigation on every page.
       return '';
     }
 
@@ -732,28 +731,12 @@ export function hydrateGuideHtml(
     isIndex: boolean;
   },
   pagesBySlug: Record<string, GuidePage>,
-  locale: GuideLocale = 'en'
+  _locale: GuideLocale = 'en'
 ): string {
-  const ui = getUiStrings(locale);
   let html = htmlWithPlaceholders;
 
   if (html.includes('<!--LOCAL_TOC-->')) {
-    let tocHtml = '';
-    if (page.headings.length > 0) {
-      const minLevel = Math.min(...page.headings.map((h) => h.level));
-      const items = page.headings
-        .map((h) => {
-          const indent = Math.max(0, h.level - minLevel);
-          return `<li class="guide-local-toc-item guide-local-toc-depth-${Math.min(indent, 2)}"><a href="#${escapeHtmlAttr(h.id)}">${escapeForHTML(h.text)}</a></li>`;
-        })
-        .join('');
-      tocHtml =
-        `<nav class="guide-local-toc" aria-label="${escapeHtmlAttr(ui.tableOfContents)}">` +
-        `<div class="guide-local-toc-title">${escapeForHTML(ui.tableOfContents)}</div>` +
-        `<ul class="guide-local-toc-list">${items}</ul>` +
-        `</nav>`;
-    }
-    html = html.replace(/<!--LOCAL_TOC-->/g, tocHtml);
+    html = html.replace(/<!--LOCAL_TOC-->/g, '');
   }
 
   html = html.replace(/<!--TOCTREE:(\d+)-->/g, (_match, rawIdx: string) => {

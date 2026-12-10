@@ -6,6 +6,8 @@ import { getUiStrings, localizeHref } from '@/lib/i18n';
 import { slugToHref } from '@/lib/util';
 import { GuideFooter } from './GuideFooter';
 import { LanguageToggle } from './LanguageToggle';
+import { MetaLink } from './MetaLink';
+import { RightToc } from './RightToc';
 import { ThemeDropdown } from './ThemeDropdown';
 
 interface GuidePageViewProps {
@@ -98,16 +100,14 @@ export function GuidePageView({
             </div>
           )}
 
-          <a
-            href={config.metaUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <MetaLink
+            defaultBaseUrl={config.metaUrl}
             title={ui.metaDocsFullName}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card-bg)] border border-[var(--table-border)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
           >
             <Terminal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
             <span>{ui.metaShort}</span>
-          </a>
+          </MetaLink>
 
           <div className="hidden lg:block">
             <ThemeDropdown locale={page.locale} />
@@ -207,33 +207,13 @@ export function GuidePageView({
           <GuideFooter config={config} sourceCommit={sourceCommit} locale={page.locale} />
         </article>
 
-        {/* Right Sticky "On This Page" Outline (xl+) */}
+        {/* Right Sticky "On This Page" Outline with scrollspy (xl+) */}
         {showRightToc && (
-          <aside className="hidden xl:block w-[224px] flex-shrink-0 sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto guide-sidebar-scroll">
-            <div className="pl-4 border-l border-[var(--row-border)]">
-              <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)] mb-2.5">
-                {ui.onThisPage}
-              </div>
-              <ul className="space-y-1.5 text-xs">
-                {page.headings.map((h) => {
-                  const depth = Math.max(0, h.level - minHeadingLevel);
-                  return (
-                    <li
-                      key={h.id}
-                      style={{ paddingLeft: `${Math.min(depth, 2) * 10}px` }}
-                    >
-                      <a
-                        href={`#${h.id}`}
-                        className="block text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors leading-snug no-underline hover:no-underline"
-                      >
-                        {h.text}
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </aside>
+          <RightToc
+            headings={page.headings}
+            title={ui.onThisPage}
+            minHeadingLevel={minHeadingLevel}
+          />
         )}
       </div>
     </div>

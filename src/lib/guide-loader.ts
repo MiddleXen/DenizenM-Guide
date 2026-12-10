@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { load as yamlLoad, JSON_SCHEMA } from 'js-yaml';
+import { resolveDefaultMetaUrl } from './companion-url';
 import type {
   BreadcrumbItem,
   GuideConfig,
@@ -22,7 +23,7 @@ export const DEFAULT_GUIDE_CONFIG: GuideConfig = {
   siteSubtitleRu: 'Руководство и документация по скриптам DenizenM',
   brandPrefix: 'DenizenM',
   brandAccent: 'Guide',
-  metaUrl: process.env.NEXT_PUBLIC_META_URL || 'https://denizenm-meta.middlexen.dev',
+  metaUrl: resolveDefaultMetaUrl(),
   discordUrl: 'https://discord.gg/F2nftfP3nq',
   githubRepo: 'MiddleXen/DenizenM-Guide-Content',
   githubBranch: 'main',
@@ -45,7 +46,7 @@ function loadGuideConfig(contentDir: string, fallbackRepo: string, fallbackBranc
     }
   }
 
-  const envMetaUrl = process.env.NEXT_PUBLIC_META_URL;
+  const rawMetaUrl = typeof raw.metaUrl === 'string' && raw.metaUrl.trim() ? raw.metaUrl.trim() : undefined;
   return {
     siteName:
       typeof raw.siteName === 'string' && raw.siteName.trim()
@@ -67,9 +68,7 @@ function loadGuideConfig(contentDir: string, fallbackRepo: string, fallbackBranc
       typeof raw.brandAccent === 'string' && raw.brandAccent.trim()
         ? raw.brandAccent.trim()
         : DEFAULT_GUIDE_CONFIG.brandAccent,
-    metaUrl:
-      envMetaUrl ||
-      (typeof raw.metaUrl === 'string' && raw.metaUrl.trim() ? raw.metaUrl.trim() : DEFAULT_GUIDE_CONFIG.metaUrl),
+    metaUrl: resolveDefaultMetaUrl(rawMetaUrl),
     discordUrl:
       typeof raw.discordUrl === 'string' && raw.discordUrl.trim()
         ? raw.discordUrl.trim()

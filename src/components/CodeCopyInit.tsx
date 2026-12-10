@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
+import { rewriteMetaHrefForHost } from '@/lib/companion-url';
 
 async function copyText(text: string): Promise<boolean> {
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -46,17 +47,51 @@ function resolveInternalProseHref(anchor: HTMLAnchorElement): string | null {
   }
 }
 
+function reconcileMetaAnchor(anchor: HTMLAnchorElement): void {
+  const rawHref = anchor.getAttribute('href');
+  if (!rawHref) return;
+  const rewritten = rewriteMetaHrefForHost(rawHref, window.location.hostname);
+  if (rewritten && rewritten !== rawHref) {
+    anchor.setAttribute('href', rewritten);
+    if (anchor.childElementCount === 0 && anchor.textContent?.trim() === rawHref) {
+      anchor.textContent = rewritten;
+    }
+  }
+}
+
 export function CodeCopyInit() {
   const router = useRouter();
+  const pathname = usePathname();
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
   const prefetchedRef = useRef<Set<string>>(new Set());
+
+  // Reconcile Meta links inside static Markdown HTML so Vercel <-> Vercel and MiddleXen <-> MiddleXen always match.
+  useEffect(() => {
+    const anchors = document.querySelectorAll<HTMLAnchorElement>('.guide-prose a[href]');
+    for (const anchor of anchors) {
+      reconcileMetaAnchor(anchor);
+    }
+  }, [pathname]);
 
   useEffect(() => {
     const copyTimers = new WeakMap<HTMLElement, number>();
 
+    const reconcileFromEvent = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (anchor) {
+        reconcileMetaAnchor(anchor);
+      }
+    };
+
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
+
+      const clickedAnchor = target.closest('a[href]') as HTMLAnchorElement | null;
+      if (clickedAnchor) {
+        reconcileMetaAnchor(clickedAnchor);
+      }
 
       // 1. Code block Copy button (localized via data-copy-label / data-copied-label)
       const copyBtn = target.closest('.pre-copy-btn') as HTMLButtonElement | null;
@@ -127,21 +162,27 @@ export function CodeCopyInit() {
     };
 
     const onPointerOver = (e: PointerEvent) => {
+      reconcileFromEvent(e);
       if (e.pointerType !== 'mouse') return;
       prefetchFromEvent(e);
     };
 
     const onPointerDown = (e: PointerEvent) => {
+      reconcileFromEvent(e);
       prefetchFromEvent(e);
     };
 
     document.addEventListener('click', onClick);
     document.addEventListener('pointerover', onPointerOver, { passive: true });
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    document.addEventListener('focusin', reconcileFromEvent, { passive: true });
+    document.addEventListener('contextmenu', reconcileFromEvent, { passive: true });
     return () => {
       document.removeEventListener('click', onClick);
       document.removeEventListener('pointerover', onPointerOver);
       document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('focusin', reconcileFromEvent);
+      document.removeEventListener('contextmenu', reconcileFromEvent);
     };
   }, [router]);
 

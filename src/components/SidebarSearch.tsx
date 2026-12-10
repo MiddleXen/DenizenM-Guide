@@ -134,9 +134,9 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
           e.preventDefault();
           submitFullSearch();
         }}
-        className="search-shell relative flex items-center w-full rounded-lg bg-[var(--input-bg)] border border-[var(--table-border)]"
+        className="search-shell relative flex items-center w-full rounded-lg bg-[var(--input-bg)] border border-[var(--table-border-hover)]/85 hover:border-[var(--table-border-hover)]"
       >
-        <Search className="ml-2.5 w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none flex-shrink-0" />
+        <Search className="ml-2.5 w-4 h-4 text-[var(--text-muted)] pointer-events-none flex-shrink-0" />
         <input
           ref={inputRef}
           type="text"
@@ -157,7 +157,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
             if (query.trim()) setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          className="flex-1 min-w-0 px-2 py-1.5 bg-transparent text-xs text-[var(--text-page)] placeholder-[var(--text-muted)] focus:outline-none"
+          className="flex-1 min-w-0 px-2.5 py-2 bg-transparent text-[13px] leading-snug text-[var(--text-page)] placeholder-[var(--text-muted)] focus:outline-none"
         />
         {query && (
           <button

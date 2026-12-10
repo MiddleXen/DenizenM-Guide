@@ -4,8 +4,8 @@
 
 @layer base {
   :root {
-    --font-display: var(--font-space-grotesk), "Space Grotesk", "Bahnschrift", "Segoe UI Variable Display", -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-sans: var(--font-plus-jakarta), "Plus Jakarta Sans", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-display: var(--font-space-grotesk), var(--font-inter), "Space Grotesk", "Inter", "Segoe UI Variable Display", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: var(--font-plus-jakarta), var(--font-inter), "Plus Jakarta Sans", "Inter", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
     /* Light (exact DenizenM-Meta palette) */
@@ -137,6 +137,17 @@
     scroll-padding-top: 5rem;
     -webkit-tap-highlight-color: transparent;
     transition: background-color 0.2s ease, color 0.2s ease;
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "calt" 0, "dlig" 0, "clig" 0;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp,
+  .font-mono {
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "calt" 0, "dlig" 0, "clig" 0;
   }
 
   * {
@@ -504,12 +515,14 @@ summary:focus-visible {
 
 .guide-prose :not(pre) > code {
   font-family: var(--font-mono);
-  font-size: 0.855em;
-  padding: 0.14em 0.4em;
+  font-size: 0.86em;
+  padding: 0.14em 0.42em;
   border-radius: 6px;
-  background-color: var(--code-bg);
-  border: 1px solid var(--code-border);
+  background-color: var(--primary-row-bg);
+  border: 1px solid var(--table-border);
   color: var(--text-page);
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0, "dlig" 0, "clig" 0;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -850,78 +863,8 @@ summary:focus-visible {
 }
 
 /* ============================================================
-   Inline Table of Contents & Toctree Section Cards
+   Toctree Section Cards
    ============================================================ */
-
-.guide-local-toc {
-  margin: 1.25rem 0 1.6rem;
-  padding: 0.9rem 1.1rem;
-  border-radius: 12px;
-  background-color: var(--card-bg);
-  border: 1px solid var(--table-border);
-  box-shadow: var(--card-shadow);
-}
-
-.guide-local-toc-title {
-  font-family: var(--font-display);
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--text-muted);
-  margin-bottom: 0.55rem;
-}
-
-.guide-local-toc-list {
-  list-style: none !important;
-  padding-left: 0 !important;
-  margin: 0 !important;
-  display: flex;
-  flex-direction: column;
-  gap: 0.22rem;
-}
-
-.guide-local-toc-item {
-  margin: 0 !important;
-  padding: 0 !important;
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-
-.guide-local-toc-depth-1 {
-  padding-left: 1rem !important;
-  font-size: 0.84rem;
-}
-
-.guide-local-toc-depth-2 {
-  padding-left: 2rem !important;
-  font-size: 0.82rem;
-}
-
-.guide-local-toc-item a {
-  text-decoration: none !important;
-  color: var(--text-page);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.guide-local-toc-item a::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 9999px;
-  background-color: var(--accent-border);
-  flex-shrink: 0;
-}
-
-.guide-local-toc-item a:hover {
-  color: var(--accent-primary);
-}
-
-.guide-local-toc-item a:hover::before {
-  background-color: var(--accent-primary);
-}
 
 /* Toctree Cards (Index / Home page section lists) */
 .guide-toctree {

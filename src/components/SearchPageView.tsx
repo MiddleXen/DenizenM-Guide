@@ -6,6 +6,7 @@ import { getUiStrings, localizeHref, type GuideLocale } from '@/lib/i18n';
 import type { SearchResponse } from '@/lib/search';
 import { GuideFooter } from './GuideFooter';
 import { LanguageToggle } from './LanguageToggle';
+import { MetaLink } from './MetaLink';
 import { ThemeDropdown } from './ThemeDropdown';
 
 interface SearchPageViewProps {
@@ -53,15 +54,13 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
               <LanguageToggle locale={locale} enHref={enHref} ruHref={ruHref} />
             </div>
           )}
-          <a
-            href={index.config.metaUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <MetaLink
+            defaultBaseUrl={index.config.metaUrl}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card-bg)] border border-[var(--table-border)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
           >
             <Terminal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
             <span>{ui.metaShort}</span>
-          </a>
+          </MetaLink>
           <div className="hidden lg:block">
             <ThemeDropdown locale={locale} />
           </div>
@@ -118,14 +117,13 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
                 <p className="text-sm font-semibold text-[var(--text-page)]">{ui.noMatchingPages}</p>
                 <p className="text-xs text-[var(--text-muted)]">
                   {ui.tryMetaHintPrefix}{' '}
-                  <a
-                    href={`${index.config.metaUrl}/Docs/Search/${encodeURIComponent(res.query)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <MetaLink
+                    defaultBaseUrl={index.config.metaUrl}
+                    path={`/Docs/Search/${encodeURIComponent(res.query)}`}
                     className="underline text-[var(--accent-primary)]"
                   >
                     {ui.metaDocsFullName}
-                  </a>
+                  </MetaLink>
                   .
                 </p>
               </div>

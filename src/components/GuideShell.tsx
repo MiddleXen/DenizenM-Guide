@@ -14,6 +14,7 @@ import {
 } from '@/lib/i18n';
 import { normalizeGuideSlug } from '@/lib/util';
 import { LanguageToggle } from './LanguageToggle';
+import { MetaLink } from './MetaLink';
 import { SidebarNav } from './SidebarNav';
 import { SidebarSearch } from './SidebarSearch';
 import { ThemeDropdown } from './ThemeDropdown';
@@ -176,15 +177,13 @@ export function GuideShell({
 
       {/* Bottom quick utility links */}
       <div className="px-3.5 py-2.5 border-t border-[var(--table-border)] bg-[var(--card-bg)]/50 flex items-center justify-between gap-2 flex-shrink-0">
-        <a
-          href={config.metaUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+        <MetaLink
+          defaultBaseUrl={config.metaUrl}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--code-bg)] border border-[var(--table-border)] text-[var(--text-page)] hover:border-[var(--accent-border)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
         >
           <Terminal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
           <span>{ui.metaDocsShort}</span>
-        </a>
+        </MetaLink>
 
         <div className="flex items-center gap-1">
           <a

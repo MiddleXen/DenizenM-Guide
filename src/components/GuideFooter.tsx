@@ -1,8 +1,8 @@
 import React from 'react';
-import Link from 'next/link';
-import { BookOpen, Braces, Terminal } from 'lucide-react';
+import { Terminal } from 'lucide-react';
 import type { GuideConfig } from '@/lib/guide-types';
 import { getUiStrings, type GuideLocale } from '@/lib/i18n';
+import { MetaLink } from './MetaLink';
 
 function GithubIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
@@ -33,19 +33,41 @@ interface GuideFooterProps {
 export function GuideFooter({ config, sourceCommit, locale = 'en' }: GuideFooterProps) {
   const ui = getUiStrings(locale);
   const githubContentUrl = `https://github.com/${config.githubRepo}`;
-  const searchHref = locale === 'ru' ? '/ru/search' : '/search';
-  const searchApiHref = `/api/search?q=task&lang=${locale}`;
+  const siteLicenseUrl = 'https://github.com/MiddleXen/DenizenM-Guide/blob/main/LICENSE';
+  const denizenLicenseUrl = 'https://github.com/DenizenScript/Denizen-Beginners-Guide/blob/master/LICENSE.txt';
 
   return (
     <footer className="mt-10 pt-6 border-t border-[var(--row-border)] text-xs text-[var(--text-muted)]">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="space-y-1.5">
           <div className="font-display font-bold text-sm text-[var(--text-page)]">
             {config.brandPrefix} <span className="text-[var(--accent-primary)]">{config.brandAccent}</span>
           </div>
-          <p className="text-[11px] opacity-80 leading-relaxed">
-            {ui.footerLicense}
+          <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+            {ui.footerSiteLicensePrefix} (
+            <a
+              href={siteLicenseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-[var(--accent-primary)]"
+            >
+              {ui.footerLicenseLabel}
+            </a>
+            )
             {' · '}
+            {ui.footerDenizenLicensePrefix} (
+            <a
+              href={denizenLicenseUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-[var(--accent-primary)]"
+            >
+              {ui.footerLicenseLabel}
+            </a>
+            )
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+            {ui.footerSyncedFrom}{' '}
             <a
               href={githubContentUrl}
               target="_blank"
@@ -55,21 +77,19 @@ export function GuideFooter({ config, sourceCommit, locale = 'en' }: GuideFooter
               {config.githubRepo}
             </a>
             {sourceCommit ? (
-              <span className="font-mono ml-1 opacity-80">({sourceCommit.slice(0, 7)})</span>
+              <span className="font-mono ml-1">({sourceCommit.slice(0, 7)})</span>
             ) : null}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px]">
-          <a
-            href={config.metaUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] flex-shrink-0">
+          <MetaLink
+            defaultBaseUrl={config.metaUrl}
             className="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
           >
             <Terminal className="w-3.5 h-3.5" />
             <span>DenizenM Meta</span>
-          </a>
+          </MetaLink>
           <a
             href={config.discordUrl}
             target="_blank"
@@ -87,22 +107,6 @@ export function GuideFooter({ config, sourceCommit, locale = 'en' }: GuideFooter
           >
             <GithubIcon />
             <span>{ui.footerGuidesRepo}</span>
-          </a>
-          <Link
-            href={searchHref}
-            className="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{ui.footerSearch}</span>
-          </Link>
-          <a
-            href={searchApiHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
-          >
-            <Braces className="w-3.5 h-3.5" />
-            <span>{ui.footerSearchApi}</span>
           </a>
         </div>
       </div>
