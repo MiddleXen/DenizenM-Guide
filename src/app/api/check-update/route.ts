@@ -100,6 +100,7 @@ export async function GET(req: NextRequest) {
     const updated = await reloadGuideIndex();
     try {
       revalidatePath('/', 'layout');
+      revalidatePath('/sitemap.xml');
     } catch {
       // safe in dev/standalone contexts
     }

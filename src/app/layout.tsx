@@ -11,7 +11,7 @@ import { siteUrl } from '@/lib/site-url';
 import './globals.css';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
+  subsets: ['latin', 'cyrillic-ext'],
   variable: '--font-plus-jakarta',
   display: 'swap',
 });

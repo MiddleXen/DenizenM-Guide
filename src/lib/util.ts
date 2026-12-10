@@ -25,15 +25,14 @@ export function escapeHtmlAttr(text: string): string {
 }
 
 /**
- * Deterministic heading slugger supporting both Latin and Cyrillic text (and other Unicode letters/numbers).
+ * Deterministic heading slugger matching Sphinx/docutils IDs (`Don't` -> `don-t`)
+ * while supporting Latin, Cyrillic, and other Unicode letters/numbers.
  */
 export function slugifyHeading(text: string, used?: Set<string>): string {
   const cleaned = text
     .trim()
     .toLowerCase()
-    .replace(/[`'"()[\]{}<>:;!?.,/\\|+=*&^%$#@~]/g, '')
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/[\s_]+/g, '-')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
 
@@ -51,7 +50,23 @@ export function slugifyHeading(text: string, used?: Set<string>): string {
 }
 
 /**
- * Normalizes a guide path/slug to canonical form:
+ * Safely decodes each slash-separated URL path segment without throwing on malformed percent-encoding.
+ */
+export function decodePathSegments(rawPath: string): string {
+  return rawPath
+    .split('/')
+    .map((seg) => {
+      try {
+        return decodeURIComponent(seg);
+      } catch {
+        return seg;
+      }
+    })
+    .join('/');
+}
+
+/**
+ * Normalizes a guide path/slug to canonical decoded form:
  * - "index", "index.md", "index.html", "/" -> ""
  * - "/guides/first-steps/index.md" -> "guides/first-steps"
  * - "/guides/first-steps/task-script.html" -> "guides/first-steps/task-script"
@@ -64,6 +79,7 @@ export function normalizeGuideSlug(raw: string): string {
   const queryIdx = s.indexOf('?');
   if (queryIdx !== -1) s = s.slice(0, queryIdx);
 
+  s = decodePathSegments(s);
   s = s.replace(/^\/+|\/+$/g, '');
   s = s.replace(/\.(md|html)$/i, '');
   if (s === 'index') return '';
@@ -73,7 +89,12 @@ export function normalizeGuideSlug(raw: string): string {
 
 export function slugToHref(slug: string): string {
   const norm = normalizeGuideSlug(slug);
-  return norm ? `/${norm}` : '/';
+  if (!norm) return '/';
+  const encoded = norm
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  return `/${encoded}`;
 }
 
 /**

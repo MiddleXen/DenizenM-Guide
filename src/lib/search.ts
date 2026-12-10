@@ -1,5 +1,5 @@
 import type { GuideIndex, GuideSearchResult, SearchDocument } from './guide-types';
-import { fixKeyboardLayout, hasCyrillic } from './keyboard-layout';
+import { fixKeyboardLayout, fixLatinToCyrillic, hasCyrillic, hasLatin } from './keyboard-layout';
 
 export interface SearchResponse {
   query: string;
@@ -42,12 +42,16 @@ function buildSnippet(doc: SearchDocument, terms: string[]): string {
   return slice;
 }
 
-function runSearchPass(docs: SearchDocument[], query: string, limit: number): GuideSearchResult[] {
+function runSearchPass(
+  docs: SearchDocument[],
+  query: string,
+  limit: number
+): { total: number; results: GuideSearchResult[] } {
   const normalized = query.trim().toLowerCase();
-  if (!normalized) return [];
+  if (!normalized) return { total: 0, results: [] };
 
   const terms = normalized.split(/\s+/).filter((t) => t.length > 0).slice(0, 8);
-  if (terms.length === 0) return [];
+  if (terms.length === 0) return { total: 0, results: [] };
 
   const scored: GuideSearchResult[] = [];
 
@@ -103,13 +107,14 @@ function runSearchPass(docs: SearchDocument[], query: string, limit: number): Gu
   }
 
   scored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-  return scored.slice(0, limit);
+  return { total: scored.length, results: scored.slice(0, limit) };
 }
 
 /**
  * Full-text guide search across titles, headings, sections, and content.
- * Supports Russian and English natively; if a Cyrillic query has 0 direct hits,
- * falls back to Russian->Latin keyboard layout conversion (e.g., "адфпы" -> "flags").
+ * Supports Russian and English natively; if a query yields 0 direct hits,
+ * falls back to bidirectional Russian<->Latin keyboard layout conversion
+ * (e.g., "адфпы" -> "flags", ",jccs" -> "боссы").
  */
 export function searchGuides(index: GuideIndex, rawQuery: string, limit = 25): SearchResponse {
   const query = rawQuery.trim().slice(0, 160);
@@ -126,26 +131,31 @@ export function searchGuides(index: GuideIndex, rawQuery: string, limit = 25): S
   }
 
   const direct = runSearchPass(index.searchDocs, query, clampedLimit);
-  if (direct.length > 0 || !hasCyrillic(query)) {
+  if (direct.total > 0) {
     return {
       query,
       effectiveQuery: query,
       layoutCorrected: false,
-      total: direct.length,
-      results: direct,
+      total: direct.total,
+      results: direct.results,
     };
   }
 
-  const flipped = fixKeyboardLayout(query);
+  const flipped = hasCyrillic(query)
+    ? fixKeyboardLayout(query)
+    : hasLatin(query)
+      ? fixLatinToCyrillic(query)
+      : query;
+
   if (flipped !== query) {
     const fallback = runSearchPass(index.searchDocs, flipped, clampedLimit);
-    if (fallback.length > 0) {
+    if (fallback.total > 0) {
       return {
         query,
         effectiveQuery: flipped,
         layoutCorrected: true,
-        total: fallback.length,
-        results: fallback,
+        total: fallback.total,
+        results: fallback.results,
       };
     }
   }

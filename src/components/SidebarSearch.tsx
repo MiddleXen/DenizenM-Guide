@@ -19,11 +19,13 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GuideSearchResult[]>([]);
+  const [totalMatches, setTotalMatches] = useState(0);
   const [effectiveQuery, setEffectiveQuery] = useState('');
   const [layoutCorrected, setLayoutCorrected] = useState(false);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const listRef = useRef<HTMLUListElement>(null);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -41,6 +43,7 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
     const trimmed = query.trim();
     if (!trimmed) {
       setResults([]);
+      setTotalMatches(0);
       setEffectiveQuery('');
       setLayoutCorrected(false);
       setLoading(false);
@@ -57,15 +60,19 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
         if (!res.ok) return;
         const data = (await res.json()) as {
           results?: GuideSearchResult[];
+          total?: number;
           effectiveQuery?: string;
           layoutCorrected?: boolean;
         };
-        setResults(Array.isArray(data.results) ? data.results : []);
+        const items = Array.isArray(data.results) ? data.results : [];
+        setResults(items);
+        setTotalMatches(typeof data.total === 'number' ? data.total : items.length);
         setEffectiveQuery(data.effectiveQuery || trimmed);
         setLayoutCorrected(Boolean(data.layoutCorrected));
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
           setResults([]);
+          setTotalMatches(0);
         }
       } finally {
         setLoading(false);
@@ -77,6 +84,12 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
       controller.abort();
     };
   }, [query]);
+
+  useEffect(() => {
+    if (activeIndex < 0 || !listRef.current) return;
+    const itemEl = listRef.current.children[activeIndex] as HTMLElement | undefined;
+    itemEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
 
   const submitFullSearch = () => {
     const trimmed = query.trim();
@@ -179,7 +192,7 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
               No guide pages matching &ldquo;{query.trim()}&rdquo;
             </div>
           ) : (
-            <ul className="max-h-72 overflow-y-auto divide-y divide-[var(--row-border)]">
+            <ul ref={listRef} className="max-h-72 overflow-y-auto divide-y divide-[var(--row-border)]">
               {results.map((item, idx) => (
                 <li key={item.slug || '__home'}>
                   <Link
@@ -217,7 +230,11 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
             onClick={submitFullSearch}
             className="w-full px-3 py-2 text-[11px] font-semibold text-[var(--accent-primary)] bg-[var(--primary-row-bg)] hover:bg-[var(--accent-soft)] border-t border-[var(--row-border)] flex items-center justify-between cursor-pointer"
           >
-            <span>See all results for &ldquo;{query.trim()}&rdquo;</span>
+            <span>
+              {totalMatches > 0
+                ? `See all ${totalMatches} results for “${query.trim()}”`
+                : `See all results for “${query.trim()}”`}
+            </span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>

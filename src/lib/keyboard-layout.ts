@@ -15,8 +15,23 @@ const UPPER: Record<string, string> = {
 
 const CYRILLIC = /[Ѐ-ӿ]/;
 
+const LATIN = /[A-Za-z]/;
+
+const LATIN_TO_CYRILLIC_LOWER: Record<string, string> = {};
+for (const [cyr, lat] of Object.entries(LOWER)) {
+  LATIN_TO_CYRILLIC_LOWER[lat] = cyr;
+}
+const LATIN_TO_CYRILLIC_UPPER: Record<string, string> = {};
+for (const [cyr, lat] of Object.entries(UPPER)) {
+  LATIN_TO_CYRILLIC_UPPER[lat] = cyr;
+}
+
 export function hasCyrillic(text: string): boolean {
   return CYRILLIC.test(text);
+}
+
+export function hasLatin(text: string): boolean {
+  return LATIN.test(text);
 }
 
 export function fixKeyboardLayout(text: string): string {
@@ -34,6 +49,30 @@ export function fixKeyboardLayout(text: string): string {
       continue;
     }
     const fromLower = LOWER[ch.toLowerCase()];
+    out += fromLower !== undefined ? fromLower.toUpperCase() : ch;
+  }
+  return out;
+}
+
+/**
+ * Converts text typed with the English (QWERTY) keyboard layout into the equivalent Russian (ЙЦУКЕН) keys.
+ * Used as a fallback when an ASCII query yields zero hits (e.g. `,jccs` -> `боссы`).
+ */
+export function fixLatinToCyrillic(text: string): string {
+  if (!text || !LATIN.test(text)) return text;
+  let out = '';
+  for (const ch of text) {
+    const lower = LATIN_TO_CYRILLIC_LOWER[ch];
+    if (lower !== undefined) {
+      out += lower;
+      continue;
+    }
+    const upper = LATIN_TO_CYRILLIC_UPPER[ch];
+    if (upper !== undefined) {
+      out += upper;
+      continue;
+    }
+    const fromLower = LATIN_TO_CYRILLIC_LOWER[ch.toLowerCase()];
     out += fromLower !== undefined ? fromLower.toUpperCase() : ch;
   }
   return out;

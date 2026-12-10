@@ -56,12 +56,14 @@ const nextConfig = {
     ...(process.env.VERCEL ? {} : { isrFlushToDisk: false }),
   },
   async rewrites() {
-    return [
-      { source: '/index.html', destination: '/' },
-      { source: '/search.html', destination: '/search' },
-      { source: '/Webhook/Reload', destination: '/webhook/reload' },
-      { source: '/Webhook/Reload/', destination: '/webhook/reload' },
-    ];
+    return {
+      beforeFiles: [
+        { source: '/index.html', destination: '/' },
+        { source: '/search.html', destination: '/search' },
+        { source: '/Webhook/Reload', destination: '/webhook/reload' },
+        { source: '/Webhook/Reload/', destination: '/webhook/reload' },
+      ],
+    };
   },
 };
 

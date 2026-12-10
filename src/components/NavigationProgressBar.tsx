@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 
 export function NavigationProgressBar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const routeKey = `${pathname}?${searchParams.toString()}`;
   const [active, setActive] = useState(false);
   const [complete, setComplete] = useState(false);
   const isFirstRender = useRef(true);
@@ -37,7 +39,7 @@ export function NavigationProgressBar() {
         resetTimerRef.current = null;
       }
     };
-  }, [pathname]);
+  }, [pathname, routeKey]);
 
   useEffect(() => {
     const startBar = () => {

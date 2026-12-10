@@ -30,10 +30,9 @@ export interface NavPageRef {
 }
 
 export interface NavSection {
-  slug: string; // e.g. "guides/first-steps"
-  href: string; // e.g. "/guides/first-steps"
+  slug: string; // e.g. "guides/first-steps" (or "__other__" for synthetic orphan group)
+  href: string; // e.g. "/guides/first-steps" (or "" for synthetic non-clickable group)
   title: string;
-  description: string;
   groupIndex: number;
   items: NavPageRef[];
 }

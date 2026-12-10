@@ -88,6 +88,68 @@ function readSyncState(): SyncStateFile | null {
   }
 }
 
+async function downloadBoundedToFile(res: Response, destPath: string, maxBytes: number): Promise<void> {
+  const cl = Number(res.headers.get('content-length') || 0);
+  if (Number.isFinite(cl) && cl > maxBytes) {
+    throw new Error(`Archive exceeds maximum size (${maxBytes} bytes)`);
+  }
+  if (!res.body) {
+    await fsp.writeFile(destPath, Buffer.alloc(0));
+    return;
+  }
+  const reader = res.body.getReader();
+  const ws = fs.createWriteStream(destPath, { mode: 0o600 });
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`Archive stream exceeded maximum size (${maxBytes} bytes)`);
+      }
+      if (!ws.write(value)) {
+        await new Promise<void>((resolve, reject) => {
+          ws.once('drain', resolve);
+          ws.once('error', reject);
+        });
+      }
+    }
+    await new Promise<void>((resolve, reject) => {
+      ws.end(() => resolve());
+      ws.once('error', reject);
+    });
+  } catch (err) {
+    ws.destroy();
+    await fsp.rm(destPath, { force: true }).catch(() => {});
+    throw err;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function cleanupStaleCacheArtifacts(cacheDir: string): Promise<void> {
+  if (!fs.existsSync(cacheDir)) return;
+  try {
+    const entries = await fsp.readdir(cacheDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (
+        entry.name.startsWith('.content-staging-') ||
+        entry.name.startsWith('.guide-assets-staging-') ||
+        entry.name.startsWith('.archive-') ||
+        entry.name.startsWith('content.old-') ||
+        entry.name.startsWith('sync-state.json.tmp-')
+      ) {
+        await fsp.rm(path.join(cacheDir, entry.name), { recursive: true, force: true }).catch(() => {});
+      }
+    }
+  } catch {
+    // non-fatal cleanup
+  }
+}
+
 async function readBoundedBuffer(res: Response, maxBytes: number): Promise<Buffer> {
   const cl = Number(res.headers.get('content-length') || 0);
   if (Number.isFinite(cl) && cl > maxBytes) {
@@ -228,9 +290,15 @@ async function syncDirInPlace(stagingDir: string, targetDir: string): Promise<vo
           await fsp.chmod(dstPath, 0o644).catch(() => {});
         } catch {
           const tmpFile = `${dstPath}.tmp-${process.pid}`;
-          const buf = await fsp.readFile(srcPath);
-          await fsp.writeFile(tmpFile, buf, { mode: 0o644 });
-          await fsp.rename(tmpFile, dstPath);
+          try {
+            const buf = await fsp.readFile(srcPath);
+            await fsp.writeFile(tmpFile, buf, { mode: 0o644 });
+            await fsp.chmod(tmpFile, 0o644).catch(() => {});
+            await fsp.rename(tmpFile, dstPath);
+          } catch (writeErr) {
+            await fsp.unlink(tmpFile).catch(() => {});
+            throw writeErr;
+          }
         }
       }
     }
@@ -278,6 +346,7 @@ export async function syncGuideContent(): Promise<{
   const assetsDir = getAssetsDir();
   const cacheDir = path.join(process.cwd(), 'cache');
   await fsp.mkdir(cacheDir, { recursive: true });
+  await cleanupStaleCacheArtifacts(cacheDir);
 
   // Local directory override mode (great for offline dev & testing)
   if (process.env.GUIDE_CONTENT_DIR && process.env.GUIDE_CONTENT_DIR.trim()) {
@@ -307,35 +376,37 @@ export async function syncGuideContent(): Promise<{
     ? `https://github.com/${source.repo}/archive/${remoteCommit}.zip`
     : source.archiveUrl;
 
-  const res = await fetch(archiveUrl, {
-    headers: { 'User-Agent': 'denizenm-guide-sync/1.0' },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(90_000),
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to download guide archive (${archiveUrl}): HTTP ${res.status}`);
-  }
-  const zipBuf = await readBoundedBuffer(res, MAX_ARCHIVE_BYTES);
-  const zip = new AdmZip(zipBuf);
-  const entries = zip.getEntries();
-
-  if (entries.length > MAX_EXTRACTED_FILES) {
-    throw new Error(`Archive contains too many entries (${entries.length})`);
-  }
-
-  // GitHub archive zip wraps everything in `<repo>-<ref>/...`
-  const contentDir = getContentDir();
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const tmpZipPath = path.join(cacheDir, `.archive-${stamp}.zip`);
+  const contentDir = getContentDir();
   const contentStaging = path.join(cacheDir, `.content-staging-${stamp}`);
   const assetsStaging = path.join(cacheDir, `.guide-assets-staging-${stamp}`);
-
-  await fsp.mkdir(contentStaging, { recursive: true, mode: 0o755 });
-  await fsp.mkdir(assetsStaging, { recursive: true, mode: 0o755 });
 
   let markdownFiles = 0;
   let assetFiles = 0;
 
   try {
+    const res = await fetch(archiveUrl, {
+      headers: { 'User-Agent': 'denizenm-guide-sync/1.0' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(90_000),
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to download guide archive (${archiveUrl}): HTTP ${res.status}`);
+    }
+    await downloadBoundedToFile(res, tmpZipPath, MAX_ARCHIVE_BYTES);
+
+    const zip = new AdmZip(tmpZipPath);
+    const entries = zip.getEntries();
+
+    if (entries.length > MAX_EXTRACTED_FILES) {
+      throw new Error(`Archive contains too many entries (${entries.length})`);
+    }
+
+    await fsp.mkdir(contentStaging, { recursive: true, mode: 0o755 });
+    await fsp.mkdir(assetsStaging, { recursive: true, mode: 0o755 });
+
+    // GitHub archive zip wraps everything in `<repo>-<ref>/...`
     for (const entry of entries) {
       if (entry.isDirectory) continue;
       const rawName = entry.entryName.replace(/\\/g, '/');
@@ -403,6 +474,8 @@ export async function syncGuideContent(): Promise<{
     await fsp.rm(contentStaging, { recursive: true, force: true }).catch(() => {});
     await fsp.rm(assetsStaging, { recursive: true, force: true }).catch(() => {});
     throw err;
+  } finally {
+    await fsp.rm(tmpZipPath, { force: true }).catch(() => {});
   }
 }
 
@@ -429,14 +502,18 @@ export async function getGuideIndex(): Promise<GuideIndex> {
   globalStore.__denizenmGuideLoadPromise = (async () => {
     const source = readGuideSourceConfig();
     const contentDir = getContentDir();
-    if (!fs.existsSync(path.join(contentDir, 'index.md')) && !fs.existsSync(path.join(contentDir, 'guides'))) {
+    const isLocalOverride = Boolean(process.env.GUIDE_CONTENT_DIR && process.env.GUIDE_CONTENT_DIR.trim());
+    if (
+      isLocalOverride ||
+      (!fs.existsSync(path.join(contentDir, 'index.md')) && !fs.existsSync(path.join(contentDir, 'guides')))
+    ) {
       await syncGuideContent();
     }
     const syncState = readSyncState();
     const index = loadGuideIndexFromDir(contentDir, {
       repo: syncState?.repo || source.repo,
       branch: syncState?.branch || source.branch,
-      commit: syncState?.commit || null,
+      commit: isLocalOverride ? null : syncState?.commit || null,
     });
     globalStore.__denizenmGuideIndex = index;
     return index;

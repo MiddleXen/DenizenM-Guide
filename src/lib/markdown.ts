@@ -6,6 +6,7 @@ import {
   highlightDenizenInner,
   highlightJavaInner,
   highlightJsonInner,
+  highlightShellInner,
   highlightYamlInner,
 } from './highlighter';
 import {
@@ -170,6 +171,18 @@ function preprocessMarkdown(body: string): string {
   return lines.join('\n');
 }
 
+function normalizeInternalHash(rawHash: string): string {
+  if (!rawHash || rawHash === '#') return '';
+  let decoded = rawHash.slice(1);
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // keep raw fragment if malformed percent-encoding
+  }
+  const slug = slugifyHeading(decoded);
+  return slug ? `#${slug}` : '';
+}
+
 /**
  * Resolves a relative link or asset path from a Markdown file at `sourcePath` (e.g. "guides/first-steps/task-script.md").
  */
@@ -178,12 +191,12 @@ export function resolveMarkdownHref(
   sourcePath: string,
   config: GuideConfig
 ): { href: string; external: boolean } {
-  const trimmed = (rawHref || '').trim();
+  const trimmed = (rawHref || '').replace(/[\u0000-\u001f\u007f]+/g, '').trim();
   if (!trimmed) return { href: '#', external: false };
 
-  // Pure fragment link
+  // Pure fragment link (normalize to match deterministic heading IDs, e.g. `#what-can-it-be-used-for?` -> `#what-can-it-be-used-for`)
   if (trimmed.startsWith('#')) {
-    return { href: trimmed, external: false };
+    return { href: normalizeInternalHash(trimmed) || '#', external: false };
   }
 
   // External HTTP(S) or mailto links
@@ -206,7 +219,8 @@ export function resolveMarkdownHref(
 
   // Split query/hash
   const hashIdx = trimmed.indexOf('#');
-  const hash = hashIdx !== -1 ? trimmed.slice(hashIdx) : '';
+  const rawHash = hashIdx !== -1 ? trimmed.slice(hashIdx) : '';
+  const hash = normalizeInternalHash(rawHash);
   const withoutHash = hashIdx !== -1 ? trimmed.slice(0, hashIdx) : trimmed;
   const queryIdx = withoutHash.indexOf('?');
   const pathPart = queryIdx !== -1 ? withoutHash.slice(0, queryIdx) : withoutHash;
@@ -227,7 +241,7 @@ export function resolveMarkdownHref(
       .split('/')
       .map((seg) => encodeURIComponent(seg))
       .join('/');
-    return { href: `/guide-assets/${encoded}${hash}`, external: false };
+    return { href: `/guide-assets/${encoded}${rawHash}`, external: false };
   }
 
   const targetSlug = normalizeGuideSlug(resolvedPosix);
@@ -235,7 +249,7 @@ export function resolveMarkdownHref(
 }
 
 export function resolveMarkdownImageSrc(rawSrc: string, sourcePath: string): string {
-  const trimmed = (rawSrc || '').trim();
+  const trimmed = (rawSrc || '').replace(/[\u0000-\u001f\u007f]+/g, '').trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return '';
@@ -254,49 +268,65 @@ export function resolveMarkdownImageSrc(rawSrc: string, sourcePath: string): str
   return `/guide-assets/${encoded}`;
 }
 
+const ALLOWED_HTML_TOKEN_RE =
+  /<!--[\s\S]*?-->|<br\s*\/?>|<hr\s*\/?>|<span\s+class="parens"\s*>|<\/span\s*>|<\/?(?:kbd|sub|sup|details|summary)>|<a\s+href="([^"]+)"\s*>|<\/a\s*>/gi;
+
 /**
  * Strict allowlist sanitizer for inline/block raw HTML tokens in Markdown.
- * Preserves intentional guide markup (<span class="parens">, <br>, <hr>, <kbd>, <details>, safe <a href>)
- * while escaping any untrusted HTML or literal Denizen angle tags so XSS is impossible.
+ * Preserves ONLY exact allowlisted tags (<span class="parens">, <br>, <hr>, <kbd>, <details>, safe <a href>)
+ * and HTML-escapes every character outside those tags so XSS is impossible even in multi-tag html_block tokens.
  */
-function sanitizeRawHtml(raw: string, sourcePath: string, config: GuideConfig): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  // Strip HTML comments
-  if (/^<!--[\s\S]*-->$/.test(trimmed)) return '';
+function sanitizeRawHtml(raw: string, sourcePath: string, config: GuideConfig, isBlock: boolean): string {
+  if (!raw.trim()) return '';
 
-  // Allow specific safe single tags
-  if (/^<br\s*\/?>$/i.test(trimmed)) return '<br />';
-  if (/^<hr\s*\/?>$/i.test(trimmed)) return '<hr />';
-  if (/^<span\s+class="parens"\s*>$/i.test(trimmed)) return '<span class="parens">';
-  if (/^<\/span\s*>$/i.test(trimmed)) return '</span>';
-  if (/^<(kbd|sub|sup|details|summary)>$/i.test(trimmed)) return trimmed.toLowerCase();
-  if (/^<\/(kbd|sub|sup|details|summary)>$/i.test(trimmed)) return trimmed.toLowerCase();
-  if (/^<\/a\s*>$/i.test(trimmed)) return '</a>';
+  let out = '';
+  let lastIndex = 0;
+  let openAnchorsInToken = 0;
 
-  // Safe <a href="..."> (e.g. in guides/contributing/index.md)
-  const anchorMatch = /^<a\s+href="([^"]+)"\s*>$/i.exec(trimmed);
-  if (anchorMatch) {
-    const rawUrl = anchorMatch[1].trim();
-    if (SAFE_URL_PROTOCOLS.test(rawUrl) || rawUrl.startsWith('/')) {
-      const resolved = resolveMarkdownHref(rawUrl, sourcePath, config);
-      const targetAttr = resolved.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-      return `<a href="${escapeHtmlAttr(resolved.href)}"${targetAttr}>`;
+  ALLOWED_HTML_TOKEN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = ALLOWED_HTML_TOKEN_RE.exec(raw)) !== null) {
+    if (match.index > lastIndex) {
+      out += escapeForHTML(raw.slice(lastIndex, match.index));
     }
-    return '';
+    lastIndex = match.index + match[0].length;
+    const tag = match[0];
+
+    if (tag.startsWith('<!--')) {
+      continue;
+    }
+    if (/^<br\s*\/?>$/i.test(tag)) {
+      out += '<br />';
+    } else if (/^<hr\s*\/?>$/i.test(tag)) {
+      out += '<hr />';
+    } else if (/^<span\s+class="parens"\s*>$/i.test(tag)) {
+      out += '<span class="parens">';
+    } else if (/^<\/span\s*>$/i.test(tag)) {
+      out += '</span>';
+    } else if (/^<\/?(?:kbd|sub|sup|details|summary)>$/i.test(tag)) {
+      out += tag.toLowerCase();
+    } else if (match[1] !== undefined) {
+      const rawUrl = match[1].replace(/[\u0000-\u001f\u007f]+/g, '').trim();
+      if (SAFE_URL_PROTOCOLS.test(rawUrl) || (rawUrl.startsWith('/') && !rawUrl.startsWith('//'))) {
+        const resolved = resolveMarkdownHref(rawUrl, sourcePath, config);
+        const targetAttr = resolved.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+        out += `<a href="${escapeHtmlAttr(resolved.href)}"${targetAttr}>`;
+        openAnchorsInToken++;
+      }
+    } else if (/^<\/a\s*>$/i.test(tag)) {
+      if (!isBlock || openAnchorsInToken > 0) {
+        out += '</a>';
+        if (openAnchorsInToken > 0) openAnchorsInToken--;
+      } else {
+        out += escapeForHTML(tag);
+      }
+    }
   }
 
-  // Handle multi-tag block snippets (like `<p>` or lines containing `<a href="...">text</a>`)
-  if (trimmed.includes('<a ') && trimmed.includes('</a>')) {
-    return trimmed.replace(/<a\s+href="([^"]+)"\s*>([\s\S]*?)<\/a>/gi, (_m, href: string, text: string) => {
-      const resolved = resolveMarkdownHref(href, sourcePath, config);
-      const targetAttr = resolved.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-      return `<a href="${escapeHtmlAttr(resolved.href)}"${targetAttr}>${escapeForHTML(text)}</a>`;
-    });
+  if (lastIndex < raw.length) {
+    out += escapeForHTML(raw.slice(lastIndex));
   }
-
-  // Anything else: escape safely as literal text (protects against XSS and preserves `<player>` tags)
-  return escapeForHTML(raw);
+  return out;
 }
 
 function parseToctreeContent(content: string, sourcePath: string): ToctreeBlock {
@@ -373,7 +403,7 @@ function renderCodeBlock(code: string, rawInfo: string): string {
     highlighted = highlightYamlInner(cleanedCode);
     displayLang = 'YAML';
   } else if (info === 'bash' || info === 'sh' || info === 'shell') {
-    highlighted = highlightYamlInner(cleanedCode);
+    highlighted = highlightShellInner(cleanedCode);
     displayLang = 'Shell';
   } else if (info === 'text' || info === 'txt' || !info) {
     displayLang = 'Text';
@@ -456,6 +486,7 @@ export function parseMarkdownDocument(
       headings.push({ level, text: headingText, id });
     }
     token.tag = `h${level}`;
+    token.meta = { headingId: id };
     if (tokens[idx + 2]) tokens[idx + 2].tag = `h${level}`;
 
     return `<h${level} id="${escapeHtmlAttr(id)}" class="guide-heading guide-h${level}">`;
@@ -466,9 +497,9 @@ export function parseMarkdownDocument(
     const inlineToken = tokens[idx - 1];
     const tag = openToken?.tag || tokens[idx].tag;
     const text = inlineToken ? stripInlineMarkdown(inlineToken.content) : '';
-    const lastHeading = headings[headings.length - 1];
-    const id = lastHeading && lastHeading.text === text ? lastHeading.id : slugifyHeading(text);
-    const anchor = `<a class="guide-headerlink" href="#${escapeHtmlAttr(id)}" aria-label="Link to ${escapeHtmlAttr(text)}" title="Copy link to this section">#</a>`;
+    const metaId = (openToken?.meta as { headingId?: string } | null)?.headingId;
+    const id = metaId || slugifyHeading(text);
+    const anchor = `<a class="guide-headerlink" href="#${escapeHtmlAttr(id)}" aria-label="Link to ${escapeHtmlAttr(text)}" title="Permalink to this section">#</a>`;
     return `${anchor}${defaultHeadingClose(tokens, idx, options, env, self).replace(/<\/h\d>/, `</${tag}>`)}`;
   };
 
@@ -538,8 +569,8 @@ export function parseMarkdownDocument(
   };
 
   // Safe raw HTML filtering
-  md.renderer.rules.html_inline = (tokens, idx) => sanitizeRawHtml(tokens[idx].content, sourcePath, config);
-  md.renderer.rules.html_block = (tokens, idx) => sanitizeRawHtml(tokens[idx].content, sourcePath, config);
+  md.renderer.rules.html_inline = (tokens, idx) => sanitizeRawHtml(tokens[idx].content, sourcePath, config, false);
+  md.renderer.rules.html_block = (tokens, idx) => sanitizeRawHtml(tokens[idx].content, sourcePath, config, true);
 
   // Tables wrapped in horizontal scroll container so wide tables never break mobile layout
   md.renderer.rules.table_open = () => '<div class="guide-table-wrap"><table class="guide-table">';
@@ -610,6 +641,19 @@ export function parseMarkdownDocument(
       tokens[i].attrSet('class', `guide-callout ${spec.cls}`);
       tokens[i].meta = { calloutLabel: spec.label };
       tokens[closeIdx].tag = 'div';
+
+      // Remove empty leading `<p></p>` left when `[!TYPE]` stood on its own paragraph before a blank line
+      const hasRemainingInline =
+        inlineToken.content.trim().length > 0 ||
+        Boolean(inlineToken.children && inlineToken.children.some((ch) => ch.type !== 'text' || ch.content.trim().length > 0));
+      if (
+        !hasRemainingInline &&
+        firstInlineIdx > i + 1 &&
+        tokens[firstInlineIdx - 1]?.type === 'paragraph_open' &&
+        tokens[firstInlineIdx + 1]?.type === 'paragraph_close'
+      ) {
+        tokens.splice(firstInlineIdx - 1, 3);
+      }
     }
   }
 

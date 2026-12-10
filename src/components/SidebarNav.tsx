@@ -13,7 +13,25 @@ interface SidebarNavProps {
 
 function normalizePath(p: string): string {
   if (!p || p === '/') return '/';
-  return p.replace(/\/+$/, '').replace(/\/index$/, '').replace(/\.(html|md)$/i, '') || '/';
+  const decoded = p
+    .split('/')
+    .map((seg) => {
+      try {
+        return decodeURIComponent(seg);
+      } catch {
+        return seg;
+      }
+    })
+    .join('/');
+  return decoded.replace(/\/+$/, '').replace(/\/index$/, '').replace(/\.(html|md)$/i, '') || '/';
+}
+
+function sectionContainsPath(section: NavGroup['sections'][number], currentPath: string): boolean {
+  const secPath = section.href ? normalizePath(section.href) : '';
+  if (secPath && (currentPath === secPath || currentPath.startsWith(secPath + '/'))) {
+    return true;
+  }
+  return section.items.some((item) => normalizePath(item.href) === currentPath);
 }
 
 export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
@@ -25,7 +43,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
     const init: Record<string, boolean> = {};
     for (const g of navGroups) {
       for (const sec of g.sections) {
-        if (currentPath === sec.href || currentPath.startsWith(sec.href + '/')) {
+        if (sectionContainsPath(sec, currentPath)) {
           init[sec.slug] = true;
         }
       }
@@ -36,7 +54,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
   useEffect(() => {
     for (const g of navGroups) {
       for (const sec of g.sections) {
-        if (currentPath === sec.href || currentPath.startsWith(sec.href + '/')) {
+        if (sectionContainsPath(sec, currentPath)) {
           setExpanded((prev) => (prev[sec.slug] ? prev : { ...prev, [sec.slug]: true }));
         }
       }
@@ -57,8 +75,9 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
           </div>
           <ul className="space-y-0.5">
             {group.sections.map((section) => {
-              const isSectionExact = currentPath === section.href;
-              const isInsideSection = isSectionExact || currentPath.startsWith(section.href + '/');
+              const secPath = section.href ? normalizePath(section.href) : '';
+              const isSectionExact = Boolean(secPath && currentPath === secPath);
+              const isInsideSection = sectionContainsPath(section, currentPath);
               const isOpen = Boolean(expanded[section.slug]);
               const hasChildren = section.items.length > 0;
 
@@ -93,25 +112,37 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                       </span>
                     )}
 
-                    <Link
-                      href={section.href}
-                      onClick={onNavigate}
-                      className={`flex-1 min-w-0 pr-2.5 py-1.5 text-[13px] leading-snug no-underline hover:no-underline truncate ${
-                        isSectionExact
-                          ? 'font-semibold text-[var(--accent-primary)]'
-                          : isInsideSection
-                            ? 'font-semibold text-[var(--text-page)]'
-                            : 'font-medium text-inherit'
-                      }`}
-                    >
-                      {section.title}
-                    </Link>
+                    {section.href ? (
+                      <Link
+                        href={section.href}
+                        onClick={onNavigate}
+                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-[13px] leading-snug no-underline hover:no-underline truncate ${
+                          isSectionExact
+                            ? 'font-semibold text-[var(--accent-primary)]'
+                            : isInsideSection
+                              ? 'font-semibold text-[var(--text-page)]'
+                              : 'font-medium text-inherit'
+                        }`}
+                      >
+                        {section.title}
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => toggleSection(section.slug)}
+                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-left text-[13px] leading-snug truncate cursor-pointer ${
+                          isInsideSection ? 'font-semibold text-[var(--text-page)]' : 'font-medium text-inherit'
+                        }`}
+                      >
+                        {section.title}
+                      </button>
+                    )}
                   </div>
 
                   {hasChildren && isOpen && (
                     <ul className="mt-1 ml-3.5 pl-2.5 border-l border-[var(--table-border)] space-y-0.5">
                       {section.items.map((item) => {
-                        const isActive = currentPath === item.href;
+                        const isActive = currentPath === normalizePath(item.href);
                         return (
                           <li key={item.slug}>
                             <Link

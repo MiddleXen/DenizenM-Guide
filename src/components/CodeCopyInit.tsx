@@ -31,6 +31,8 @@ export function CodeCopyInit() {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
 
   useEffect(() => {
+    const copyTimers = new WeakMap<HTMLElement, number>();
+
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
@@ -44,17 +46,32 @@ export function CodeCopyInit() {
         if (!text) return;
         void copyText(text).then((ok) => {
           if (!ok) return;
+          const prevTimer = copyTimers.get(copyBtn);
+          if (prevTimer !== undefined) window.clearTimeout(prevTimer);
           copyBtn.classList.add('is-copied');
           copyBtn.textContent = 'Copied';
-          window.setTimeout(() => {
+          const nextTimer = window.setTimeout(() => {
             copyBtn.classList.remove('is-copied');
             copyBtn.textContent = 'Copy';
+            copyTimers.delete(copyBtn);
           }, 1600);
+          copyTimers.set(copyBtn, nextTimer);
         });
         return;
       }
 
-      // 2. Guide image click -> zoom lightbox (only if not wrapped inside an anchor)
+      // 2. Heading permalink anchor (#): allow default anchor jump and also copy full section URL
+      const headerLink = target.closest('a.guide-headerlink') as HTMLAnchorElement | null;
+      if (headerLink) {
+        const hash = headerLink.getAttribute('href');
+        if (hash && hash.startsWith('#')) {
+          const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+          void copyText(fullUrl);
+        }
+        return;
+      }
+
+      // 3. Guide image click -> zoom lightbox (only if not wrapped inside an anchor)
       const img = target.closest('img.guide-img') as HTMLImageElement | null;
       if (img && !img.closest('a')) {
         setLightbox({ src: img.src, alt: img.alt || 'Guide screenshot' });

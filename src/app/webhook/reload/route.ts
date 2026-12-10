@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { getLastReloadAt, isReloadInFlight, reloadGuideIndex } from '@/lib/guide-store';
+import {
+  getLastReloadAt,
+  isReloadInFlight,
+  readGuideSourceConfig,
+  reloadGuideIndex,
+} from '@/lib/guide-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,10 +70,10 @@ export async function POST(req: NextRequest) {
   }
 
   let authorized = isHeaderAuthorized(req, secret);
+  let rawBody: Buffer | null = null;
   if (!authorized) {
     const signature = req.headers.get('x-hub-signature-256');
     if (signature) {
-      let rawBody: Buffer;
       try {
         rawBody = await readBoundedBuffer(req, MAX_WEBHOOK_BODY_BYTES);
       } catch (err) {
@@ -92,8 +97,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Invalid token.' }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
-  if (req.headers.get('x-github-event') === 'ping') {
+  const ghEvent = req.headers.get('x-github-event');
+  if (ghEvent === 'ping') {
     return NextResponse.json({ success: true, message: 'pong' }, { headers: NO_STORE_HEADERS });
+  }
+
+  // If GitHub sent a push event for an unrelated branch (e.g. draft-wip), skip needlessly reloading main
+  if (ghEvent === 'push') {
+    try {
+      if (rawBody === null) {
+        rawBody = await readBoundedBuffer(req, MAX_WEBHOOK_BODY_BYTES);
+      }
+      if (rawBody.byteLength > 0) {
+        const parsed = JSON.parse(rawBody.toString('utf8')) as { ref?: unknown };
+        const expectedRef = `refs/heads/${readGuideSourceConfig().branch}`;
+        if (typeof parsed.ref === 'string' && parsed.ref && parsed.ref !== expectedRef) {
+          return NextResponse.json(
+            {
+              success: true,
+              skipped: true,
+              message: `Ignored push event for ${parsed.ref} (tracking ${expectedRef}).`,
+            },
+            { headers: NO_STORE_HEADERS }
+          );
+        }
+      }
+    } catch {
+      // Malformed or empty push payload: proceed safely with reload
+    }
   }
 
   if (isReloadInFlight() || Date.now() - getLastReloadAt() < RELOAD_COOLDOWN_MS) {
@@ -114,6 +145,7 @@ export async function POST(req: NextRequest) {
     const updated = await reloadGuideIndex();
     try {
       revalidatePath('/', 'layout');
+      revalidatePath('/sitemap.xml');
     } catch {
       // safe in dev/standalone contexts
     }

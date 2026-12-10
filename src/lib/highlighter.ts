@@ -451,7 +451,7 @@ export function highlightJavaInner(raw: string): string {
   );
 }
 
-/** Lightweight highlighter for YAML / shell blocks. */
+/** Lightweight highlighter for YAML blocks. */
 export function highlightYamlInner(raw: string): string {
   const escaped = escapeForHTML(raw.replace(/^\r?\n+|\r?\n+$/g, ''));
   return escaped
@@ -463,6 +463,26 @@ export function highlightYamlInner(raw: string): string {
         return `${m[1]}<span class="script_key">${m[2]}</span><span class="script_colon">${m[3]}</span>${m[4]}`;
       }
       return line;
+    })
+    .join('\n');
+}
+
+/** Lightweight single-pass highlighter for shell/bash snippets (safe on already-escaped text). */
+export function highlightShellInner(raw: string): string {
+  const escaped = escapeForHTML(raw.replace(/^\r?\n+|\r?\n+$/g, ''));
+  return escaped
+    .split('\n')
+    .map((line) => {
+      if (/^\s*#/.test(line)) return `<span class="script_comment_normal">${line}</span>`;
+      return line.replace(
+        /("(?:\\.|[^"\\])*"|'(?:[^'\\]|\\.)*')|(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)|((?:^|\s)--?[A-Za-z0-9][A-Za-z0-9_-]*)/g,
+        (match, str, envVar, flag) => {
+          if (str) return `<span class="script_quote_double">${str}</span>`;
+          if (envVar) return `<span class="script_tag">${envVar}</span>`;
+          if (flag) return `<span class="script_key">${flag}</span>`;
+          return match;
+        }
+      );
     })
     .join('\n');
 }

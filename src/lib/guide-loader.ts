@@ -176,6 +176,24 @@ export function loadGuideIndexFromDir(
   const placedPages = new Set<string>();
   if (homePage) placedPages.add('');
 
+  // Collect all visible section index slugs so parent auto-discovery never swallows nested subsections
+  const allSectionIndexSlugs = new Set<string>(
+    Object.values(pagesBySlug)
+      .filter((p) => !p.hidden && p.isIndex && p.slug !== '')
+      .map((p) => p.slug)
+  );
+
+  function belongsToNestedSection(pageSlug: string, parentSectionSlug: string): boolean {
+    if (pageSlug === parentSectionSlug) return false;
+    if (allSectionIndexSlugs.has(pageSlug)) return true;
+    for (const secSlug of allSectionIndexSlugs) {
+      if (secSlug !== parentSectionSlug && secSlug.startsWith(`${parentSectionSlug}/`) && pageSlug.startsWith(`${secSlug}/`)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function buildSection(sectionSlug: string, groupIndex: number): NavSection | null {
     const secPage = ownGet(pagesBySlug, sectionSlug);
     if (!secPage || secPage.hidden || placedSections.has(sectionSlug)) return null;
@@ -192,6 +210,7 @@ export function loadGuideIndexFromDir(
         if (!child || child.hidden || seenChild.has(childSlug) || childSlug === sectionSlug) continue;
         seenChild.add(childSlug);
         placedPages.add(childSlug);
+        if (child.isIndex) placedSections.add(childSlug);
         child.sectionSlug = sectionSlug;
         child.sectionTitle = secPage.title;
         items.push({
@@ -203,10 +222,18 @@ export function loadGuideIndexFromDir(
       }
     }
 
-    // Auto-discover any extra .md pages placed inside this section directory even if not listed in toctree
+    // Auto-discover any extra .md pages placed directly inside this section directory
+    // (excluding nested subdirectories that have their own index.md section)
     const prefix = `${sectionSlug}/`;
     const extras = Object.values(pagesBySlug)
-      .filter((p) => !p.hidden && p.slug.startsWith(prefix) && !seenChild.has(p.slug))
+      .filter(
+        (p) =>
+          !p.hidden &&
+          p.slug.startsWith(prefix) &&
+          !seenChild.has(p.slug) &&
+          !placedPages.has(p.slug) &&
+          !belongsToNestedSection(p.slug, sectionSlug)
+      )
       .sort((a, b) => {
         const ao = a.order ?? Number.MAX_SAFE_INTEGER;
         const bo = b.order ?? Number.MAX_SAFE_INTEGER;
@@ -247,7 +274,6 @@ export function loadGuideIndexFromDir(
       slug: secPage.slug,
       href: secPage.href,
       title: secPage.title,
-      description: secPage.description,
       groupIndex,
       items,
     };
@@ -271,7 +297,7 @@ export function loadGuideIndexFromDir(
 
   // Auto-discover any newly added section folders (`guides/<new-section>/index.md`) not yet added to root index.md
   const unlistedSectionPages = Object.values(pagesBySlug)
-    .filter((p) => !p.hidden && p.isIndex && p.slug !== '' && !placedSections.has(p.slug))
+    .filter((p) => !p.hidden && p.isIndex && p.slug !== '' && !placedSections.has(p.slug) && !placedPages.has(p.slug))
     .sort((a, b) => {
       const ao = a.order ?? Number.MAX_SAFE_INTEGER;
       const bo = b.order ?? Number.MAX_SAFE_INTEGER;
@@ -313,10 +339,9 @@ export function loadGuideIndexFromDir(
       label: 'More Pages',
       sections: [
         {
-          slug: orphanPages[0].slug,
-          href: orphanPages[0].href,
+          slug: '__other__',
+          href: '',
           title: 'Other Pages',
-          description: '',
           groupIndex: navGroups.length,
           items,
         },
@@ -337,14 +362,16 @@ export function loadGuideIndexFromDir(
   if (homePage) pushOrder('');
   for (const group of navGroups) {
     for (const section of group.sections) {
-      pushOrder(section.slug);
+      if (section.href) {
+        pushOrder(section.slug);
+      }
       for (const item of section.items) {
         pushOrder(item.slug);
       }
     }
   }
 
-  // Assign Previous / Next refs & breadcrumbs
+  // Assign Previous / Next refs for visible ordered pages
   for (let i = 0; i < orderedSlugs.length; i++) {
     const page = ownGet(pagesBySlug, orderedSlugs[i]);
     if (!page) continue;
@@ -361,6 +388,19 @@ export function loadGuideIndexFromDir(
         page.next = { slug: nextPage.slug, href: nextPage.href, title: nextPage.title };
       }
     }
+  }
+
+  // Pass 4: Hydrate HTML placeholders & build breadcrumbs for ALL pages (including hidden pages accessible by direct URL)
+  for (const page of Object.values(pagesBySlug)) {
+    // Infer parent section for hidden pages so their breadcrumbs still show their parent section
+    if (!page.sectionSlug && page.slug.includes('/')) {
+      const parentDir = path.posix.dirname(page.slug);
+      const parentSec = ownGet(pagesBySlug, parentDir);
+      if (parentSec && parentSec.isIndex) {
+        page.sectionSlug = parentSec.slug;
+        page.sectionTitle = parentSec.title;
+      }
+    }
 
     const crumbs: BreadcrumbItem[] = [{ label: config.siteName, href: '/' }];
     if (page.slug !== '') {
@@ -373,15 +413,15 @@ export function loadGuideIndexFromDir(
       crumbs.push({ label: page.title, href: page.href });
     }
     page.breadcrumbs = crumbs;
+
+    page.html = hydrateGuideHtml(page.html, page, pagesBySlug);
   }
 
-  // Pass 4: Hydrate HTML placeholders (`<!--LOCAL_TOC-->` & `<!--TOCTREE:N-->`) & build search documents
+  // Build search documents for visible ordered pages only
   const searchDocs: SearchDocument[] = [];
   for (const slug of orderedSlugs) {
     const page = ownGet(pagesBySlug, slug);
     if (!page) continue;
-
-    page.html = hydrateGuideHtml(page.html, page, pagesBySlug);
 
     const headingsText = page.headings.map((h) => h.text).join(' ');
     const sectionTitle = page.slug === '' ? config.siteName : page.sectionTitle || config.siteName;

@@ -625,6 +625,10 @@ summary:focus-visible {
   cursor: zoom-in;
 }
 
+.guide-prose a .guide-img {
+  cursor: pointer;
+}
+
 /* Tables */
 .guide-table-wrap {
   width: 100%;

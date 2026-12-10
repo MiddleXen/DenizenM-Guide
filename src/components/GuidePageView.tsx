@@ -11,6 +11,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import type { GuideConfig, GuidePage } from '@/lib/guide-types';
+import { slugToHref } from '@/lib/util';
 import { ThemeDropdown } from './ThemeDropdown';
 import { GuideFooter } from './GuideFooter';
 
@@ -129,9 +130,9 @@ export function GuidePageView({ page, config, sourceCommit }: GuidePageViewProps
         <article className="flex-1 min-w-0 max-w-[820px]">
           <header className="mb-6">
             <div className="flex flex-wrap items-center gap-2 mb-2.5">
-              {page.sectionTitle && page.slug !== '' && (
+              {page.sectionTitle && page.sectionSlug && page.sectionSlug !== page.slug && (
                 <Link
-                  href={page.sectionSlug ? `/${page.sectionSlug}` : '/'}
+                  href={slugToHref(page.sectionSlug)}
                   className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-border)] no-underline hover:no-underline"
                 >
                   {page.sectionTitle}

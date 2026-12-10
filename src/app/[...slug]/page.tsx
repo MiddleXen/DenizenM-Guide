@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { GuidePageView } from '@/components/GuidePageView';
 import { getGuideIndex } from '@/lib/guide-store';
-import { normalizeGuideSlug, ownGet, slugToHref } from '@/lib/util';
+import { decodePathSegments, normalizeGuideSlug, ownGet, slugToHref } from '@/lib/util';
 
 export const revalidate = 300;
 
@@ -10,22 +10,10 @@ interface GuideSlugPageProps {
   params: Promise<{ slug: string[] }>;
 }
 
-function decodeSlugSegments(segments: string[]): string {
-  return segments
-    .map((s) => {
-      try {
-        return decodeURIComponent(s);
-      } catch {
-        return s;
-      }
-    })
-    .join('/');
-}
-
 export async function generateMetadata({ params }: GuideSlugPageProps): Promise<Metadata> {
   const { slug: segments } = await params;
-  const rawPath = `guides/${decodeSlugSegments(segments)}`;
-  const normalized = normalizeGuideSlug(rawPath);
+  const rawJoined = decodePathSegments(segments.join('/'));
+  const normalized = normalizeGuideSlug(rawJoined);
   const index = await getGuideIndex();
   const page = ownGet(index.pagesBySlug, normalized);
 
@@ -50,9 +38,8 @@ export async function generateMetadata({ params }: GuideSlugPageProps): Promise<
 
 export default async function GuideSlugPage({ params }: GuideSlugPageProps) {
   const { slug: segments } = await params;
-  const rawJoined = decodeSlugSegments(segments);
-  const rawPath = `guides/${rawJoined}`;
-  const normalized = normalizeGuideSlug(rawPath);
+  const rawJoined = decodePathSegments(segments.join('/')).replace(/^\/+|\/+$/g, '');
+  const normalized = normalizeGuideSlug(rawJoined);
 
   const index = await getGuideIndex();
   const page = ownGet(index.pagesBySlug, normalized);
@@ -61,11 +48,9 @@ export default async function GuideSlugPage({ params }: GuideSlugPageProps) {
     notFound();
   }
 
-  // Canonicalize legacy `.html` / `.md` / `/index` URLs cleanly
-  const canonicalHref = slugToHref(normalized);
-  const requestedHref = `/guides/${rawJoined}`;
-  if (requestedHref !== canonicalHref) {
-    permanentRedirect(canonicalHref);
+  // Canonicalize legacy `.html` / `.md` / `/index` URLs cleanly (compare decoded slugs to avoid loops on Unicode paths)
+  if (rawJoined !== normalized) {
+    permanentRedirect(slugToHref(normalized));
   }
 
   return (
