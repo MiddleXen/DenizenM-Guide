@@ -5,7 +5,7 @@ import { getGuideIndex } from '@/lib/guide-store';
 import { localizeHref } from '@/lib/i18n';
 import { decodePathSegments, normalizeGuideSlug, ownGet, slugToHref } from '@/lib/util';
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 interface RuGuideSlugPageProps {
   params: Promise<{ slug: string[] }>;

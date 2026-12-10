@@ -34,7 +34,7 @@ export function GuidePageView({
   const targetRuHref = ruHref || localizeHref(slugToHref(page.slug), 'ru');
 
   return (
-    <div className="flex-1 w-full max-w-[1460px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7 flex flex-col">
+    <div className="flex-1 w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7 flex flex-col">
       {/* Top Breadcrumbs + Actions Bar */}
       <div
         role="navigation"
@@ -117,9 +117,7 @@ export function GuidePageView({
 
       {/* Main Article + Sticky Right On-This-Page TOC */}
       <div className="flex-1 flex items-start justify-between gap-8 xl:gap-10 min-w-0">
-        <article
-          className={`flex-1 min-w-0 ${showRightToc ? 'max-w-[1060px]' : 'max-w-[1180px]'}`}
-        >
+        <article className="flex-1 min-w-0 w-full">
           <header className="mb-6">
             <div className="flex flex-wrap items-center gap-2 mb-2.5">
               {page.sectionTitle && page.sectionSlug && page.sectionSlug !== page.slug && (
@@ -211,7 +209,7 @@ export function GuidePageView({
 
         {/* Right Sticky "On This Page" Outline (xl+) */}
         {showRightToc && (
-          <aside className="hidden xl:block w-[230px] flex-shrink-0 sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto guide-sidebar-scroll">
+          <aside className="hidden xl:block w-[224px] flex-shrink-0 sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto guide-sidebar-scroll">
             <div className="pl-4 border-l border-[var(--row-border)]">
               <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)] mb-2.5">
                 {ui.onThisPage}

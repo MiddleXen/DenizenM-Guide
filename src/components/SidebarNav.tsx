@@ -51,10 +51,16 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
     [router]
   );
 
-  // Clear optimistic override once route transition finishes
+  // Clear optimistic override once route transition finishes (or safety-reset if navigation stalls/aborts)
   useEffect(() => {
     setOptimisticPath(null);
   }, [committedPath]);
+
+  useEffect(() => {
+    if (!optimisticPath) return;
+    const timer = window.setTimeout(() => setOptimisticPath(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [optimisticPath]);
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -139,7 +145,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                         onClick={() => toggleSection(section.slug)}
                         aria-expanded={isOpen}
                         aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${section.title}`}
-                        className="pl-2 pr-1 py-2 text-[var(--text-muted)] hover:text-[var(--accent-primary)] cursor-pointer flex-shrink-0"
+                        className="pl-2 pr-1.5 py-2 text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-none cursor-pointer flex-shrink-0"
                       >
                         {isOpen ? (
                           <Minus className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
@@ -159,6 +165,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                         prefetch={false}
                         onMouseEnter={() => prefetchHref(section.href)}
                         onFocus={() => prefetchHref(section.href)}
+                        onPointerDown={() => prefetchHref(section.href)}
                         onClick={() => handleSectionLinkClick(section.slug, section.href)}
                         className={`flex-1 min-w-0 pr-2.5 py-1.5 text-[13px] leading-snug no-underline hover:no-underline truncate ${
                           isSectionExact
@@ -174,7 +181,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                       <button
                         type="button"
                         onClick={() => toggleSection(section.slug)}
-                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-left text-[13px] leading-snug truncate cursor-pointer ${
+                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-left text-[13px] leading-snug truncate transition-none cursor-pointer ${
                           isInsideSection ? 'font-semibold text-[var(--text-page)]' : 'font-medium text-inherit'
                         }`}
                       >
@@ -194,6 +201,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                               prefetch={false}
                               onMouseEnter={() => prefetchHref(item.href)}
                               onFocus={() => prefetchHref(item.href)}
+                              onPointerDown={() => prefetchHref(item.href)}
                               onClick={() => handleItemClick(item.href)}
                               className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug border no-underline hover:no-underline ${
                                 isActive

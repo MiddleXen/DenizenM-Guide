@@ -114,9 +114,7 @@ export function CodeCopyInit() {
       }
     };
 
-    // Hover-prefetch internal prose links so clicking cards & cross-links feels instantaneous
-    const onPointerOver = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
+    const prefetchFromEvent = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!anchor) return;
@@ -128,11 +126,22 @@ export function CodeCopyInit() {
       router.prefetch(pathOnly);
     };
 
+    const onPointerOver = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      prefetchFromEvent(e);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      prefetchFromEvent(e);
+    };
+
     document.addEventListener('click', onClick);
     document.addEventListener('pointerover', onPointerOver, { passive: true });
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
     return () => {
       document.removeEventListener('click', onClick);
       document.removeEventListener('pointerover', onPointerOver);
+      document.removeEventListener('pointerdown', onPointerDown);
     };
   }, [router]);
 

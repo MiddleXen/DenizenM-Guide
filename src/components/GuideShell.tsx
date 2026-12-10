@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Menu, Search, Terminal, X } from 'lucide-react';
 import type { GuideConfig, NavGroup } from '@/lib/guide-types';
 import {
@@ -38,6 +38,30 @@ function GithubIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
+function SearchAwareCompactLanguageToggle({
+  locale,
+  enHref,
+  ruHref,
+  isSearchRoute,
+}: {
+  locale: GuideLocale;
+  enHref: string;
+  ruHref: string;
+  isSearchRoute: boolean;
+}) {
+  const searchParams = useSearchParams();
+  const q = isSearchRoute ? searchParams.get('q') : null;
+  const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+  return (
+    <LanguageToggle
+      locale={locale}
+      enHref={isSearchRoute ? `${enHref}${qs}` : enHref}
+      ruHref={isSearchRoute ? `${ruHref}${qs}` : ruHref}
+      compact
+    />
+  );
+}
+
 interface GuideShellProps {
   config: GuideConfig;
   navGroupsByLocale: Record<GuideLocale, NavGroup[]>;
@@ -69,16 +93,20 @@ export function GuideShell({
   const enSlugSet = useMemo(() => new Set(slugsByLocale.en), [slugsByLocale.en]);
   const ruSlugSet = useMemo(() => new Set(slugsByLocale.ru), [slugsByLocale.ru]);
 
-  const { enHref, ruHref } = useMemo(() => {
+  const { enHref, ruHref, isSearchRoute } = useMemo(() => {
     const { restPath } = stripLocalePrefix(pathname);
     if (restPath === '/search' || restPath === '/search.html') {
-      return { enHref: '/search', ruHref: '/ru/search' };
+      return { enHref: '/search', ruHref: '/ru/search', isSearchRoute: true };
     }
     const logicalSlug = normalizeGuideSlug(restPath);
     const targetEn = enSlugSet.has(logicalSlug) ? restPath : '/';
     const targetRu = ruSlugSet.has(logicalSlug) ? localizeHref(restPath, 'ru') : '/ru';
-    return { enHref: targetEn, ruHref: targetRu };
+    return { enHref: targetEn, ruHref: targetRu, isSearchRoute: false };
   }, [pathname, enSlugSet, ruSlugSet]);
+
+  const closeMobile = useCallback(() => {
+    setMobileOpen(false);
+  }, []);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -91,17 +119,9 @@ export function GuideShell({
   }, [locale]);
 
   useEffect(() => {
+    if (!mobileOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'k' || e.code === 'KeyK')) {
-        e.preventDefault();
-        if (window.innerWidth >= 1024 && desktopSearchRef.current) {
-          desktopSearchRef.current.focus();
-          desktopSearchRef.current.select();
-        } else {
-          setMobileOpen(true);
-          window.setTimeout(() => mobileSearchRef.current?.focus(), 60);
-        }
-      } else if (e.key === 'Escape' && mobileOpen) {
+      if (e.key === 'Escape') {
         setMobileOpen(false);
       }
     };
@@ -118,7 +138,7 @@ export function GuideShell({
         <div className="flex items-center justify-between gap-2">
           <Link
             href={homeHref}
-            onClick={() => isMobile && setMobileOpen(false)}
+            onClick={isMobile ? closeMobile : undefined}
             className="flex items-center no-underline hover:no-underline group min-w-0"
           >
             <span className="font-display font-bold text-base tracking-tight text-[var(--text-page)] truncate flex items-center gap-1.5 select-none">
@@ -130,7 +150,7 @@ export function GuideShell({
           {isMobile && (
             <button
               type="button"
-              onClick={() => setMobileOpen(false)}
+              onClick={closeMobile}
               aria-label="Close navigation sidebar"
               className="w-8 h-8 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--text-page)] inline-flex items-center justify-center cursor-pointer flex-shrink-0"
             >
@@ -142,7 +162,7 @@ export function GuideShell({
         <SidebarSearch
           locale={locale}
           inputRef={searchRef}
-          onNavigate={() => isMobile && setMobileOpen(false)}
+          onNavigate={isMobile ? closeMobile : undefined}
         />
       </div>
 
@@ -150,7 +170,7 @@ export function GuideShell({
       <div className="flex-1 overflow-y-auto overscroll-contain guide-sidebar-scroll">
         <SidebarNav
           navGroups={navGroups}
-          onNavigate={() => isMobile && setMobileOpen(false)}
+          onNavigate={isMobile ? closeMobile : undefined}
         />
       </div>
 
@@ -226,7 +246,16 @@ export function GuideShell({
         </Link>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          {hasRussian && <LanguageToggle locale={locale} enHref={enHref} ruHref={ruHref} compact />}
+          {hasRussian && (
+            <Suspense fallback={<LanguageToggle locale={locale} enHref={enHref} ruHref={ruHref} compact />}>
+              <SearchAwareCompactLanguageToggle
+                locale={locale}
+                enHref={enHref}
+                ruHref={ruHref}
+                isSearchRoute={isSearchRoute}
+              />
+            </Suspense>
+          )}
           <button
             type="button"
             onClick={() => {

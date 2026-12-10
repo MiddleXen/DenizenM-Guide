@@ -32,6 +32,7 @@ export function LanguageToggle({ locale, enHref, ruHref, compact = false }: Lang
         prefetch={false}
         onMouseEnter={() => prefetch(targetHref)}
         onFocus={() => prefetch(targetHref)}
+        onPointerDown={() => prefetch(targetHref)}
         aria-label={ui.switchLanguageAria}
         title={nextLocale === 'ru' ? 'Переключить на русский' : 'Switch to English'}
         className="h-9 px-2.5 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] inline-flex items-center justify-center text-[11px] font-mono font-bold tracking-wide no-underline hover:no-underline transition-colors"
@@ -52,6 +53,7 @@ export function LanguageToggle({ locale, enHref, ruHref, compact = false }: Lang
         prefetch={false}
         onMouseEnter={() => prefetch(enHref)}
         onFocus={() => prefetch(enHref)}
+        onPointerDown={() => prefetch(enHref)}
         aria-current={locale === 'en' ? 'true' : undefined}
         className={`px-2 py-1 rounded-md leading-none no-underline hover:no-underline transition-colors ${
           locale === 'en'
@@ -66,6 +68,7 @@ export function LanguageToggle({ locale, enHref, ruHref, compact = false }: Lang
         prefetch={false}
         onMouseEnter={() => prefetch(ruHref)}
         onFocus={() => prefetch(ruHref)}
+        onPointerDown={() => prefetch(ruHref)}
         aria-current={locale === 'ru' ? 'true' : undefined}
         className={`px-2 py-1 rounded-md leading-none no-underline hover:no-underline transition-colors ${
           locale === 'ru'

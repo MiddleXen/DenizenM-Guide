@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { DEFAULT_GUIDE_CONFIG, loadGuideIndexFromDir } from '../src/lib/guide-loader';
-import { getAssetsDir, getContentDir } from '../src/lib/guide-store';
+import { getAssetsDir, getContentDir, readAssetsManifest } from '../src/lib/guide-store';
 import { getLocaleFromPathname, getUiStrings, localizeHref, stripLocalePrefix } from '../src/lib/i18n';
 import { parseMarkdownDocument, resolveMarkdownHref, resolveMarkdownImageSrc } from '../src/lib/markdown';
 import { searchGuides } from '../src/lib/search';
@@ -170,6 +170,28 @@ test('resolveMarkdownHref and image fallback resolve EN/RU links, images, and re
     assetExists: (rel) => rel === 'ru/guides/first-steps/images/demo.png',
   });
   assert.equal(imgLocalized, '/guide-assets/ru/guides/first-steps/images/demo.png');
+
+  // assetManifest mode resolves localized overrides & EN fallback without touching disk assetsDir (Vercel serverless path)
+  const manifestTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'denizenm-guide-manifest-'));
+  try {
+    fs.mkdirSync(path.join(manifestTmp, 'ru', 'guides'), { recursive: true });
+    fs.mkdirSync(path.join(manifestTmp, 'guides'), { recursive: true });
+    fs.writeFileSync(path.join(manifestTmp, 'index.md'), '# Home\n\n![img](guides/a.png)\n');
+    fs.writeFileSync(path.join(manifestTmp, 'ru', 'index.md'), '# Главная\n\n![img1](guides/a.png)\n![img2](guides/b.png)\n');
+    const manifestIndex = loadGuideIndexFromDir(manifestTmp, {
+      repo: 'test/repo',
+      branch: 'main',
+      commit: null,
+      assetsDir: null,
+      assetManifest: new Set(['guides/a.png', 'guides/b.png', 'ru/guides/b.png']),
+    });
+    const ruHome = ownGet(manifestIndex.byLocale.ru.pagesBySlug, '');
+    assert.ok(ruHome);
+    assert.match(ruHome.html, /src="\/guide-assets\/guides\/a\.png"/);
+    assert.match(ruHome.html, /src="\/guide-assets\/ru\/guides\/b\.png"/);
+  } finally {
+    fs.rmSync(manifestTmp, { recursive: true, force: true });
+  }
 });
 
 test('i18n and vercel deploy hook helpers handle edge cases cleanly', () => {
@@ -216,6 +238,7 @@ test('security helpers guard against path traversal and prototype pollution', ()
 test('full synced EN + RU guide corpus loads with zero broken links, assets, or prev/next gaps', () => {
   const contentDir = getContentDir();
   const assetsDir = getAssetsDir();
+  const assetManifest = readAssetsManifest();
   assert.ok(fs.existsSync(path.join(contentDir, 'index.md')), 'synced index.md must exist');
   assert.ok(fs.existsSync(path.join(contentDir, 'ru', 'index.md')), 'synced ru/index.md must exist');
 
@@ -223,10 +246,29 @@ test('full synced EN + RU guide corpus loads with zero broken links, assets, or 
     repo: 'MiddleXen/DenizenM-Guide-Content',
     branch: 'main',
     commit: null,
-    assetsDir,
+    assetsDir: assetManifest ? null : assetsDir,
+    assetManifest,
   });
 
   assert.deepEqual(index.locales, ['en', 'ru']);
+  assert.deepEqual(index.byLocale.ru.orderedSlugs, index.byLocale.en.orderedSlugs, 'EN and RU must have identical ordered slugs');
+
+  for (const slug of index.byLocale.en.orderedSlugs) {
+    const enPage = ownGet(index.byLocale.en.pagesBySlug, slug);
+    const ruPage = ownGet(index.byLocale.ru.pagesBySlug, slug);
+    assert.ok(enPage && ruPage, `Missing EN/RU pair for ${slug}`);
+    assert.equal(
+      ruPage.headings.length,
+      enPage.headings.length,
+      `Heading count mismatch on ${slug}: EN=${enPage.headings.length} RU=${ruPage.headings.length}`
+    );
+    const enImgs = (enPage.html.match(/<img\s/g) || []).length;
+    const ruImgs = (ruPage.html.match(/<img\s/g) || []).length;
+    assert.equal(ruImgs, enImgs, `Image count mismatch on ${slug}: EN=${enImgs} RU=${ruImgs}`);
+    const enCodeBlocks = (enPage.html.match(/class="pre-wrap\b/g) || []).length;
+    const ruCodeBlocks = (ruPage.html.match(/class="pre-wrap\b/g) || []).length;
+    assert.equal(ruCodeBlocks, enCodeBlocks, `Code block count mismatch on ${slug}: EN=${enCodeBlocks} RU=${ruCodeBlocks}`);
+  }
 
   for (const locale of ['en', 'ru'] as const) {
     const loc = index.byLocale[locale];

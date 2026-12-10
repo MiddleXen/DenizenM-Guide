@@ -198,6 +198,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
                     href={item.href}
                     prefetch={false}
                     onMouseEnter={() => router.prefetch(item.href)}
+                    onPointerDown={() => router.prefetch(item.href)}
                     onClick={() => {
                       setOpen(false);
                       onNavigate?.();

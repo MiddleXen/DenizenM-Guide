@@ -50,9 +50,12 @@ const nextConfig = {
   outputFileTracingRoot: projectRoot,
   serverExternalPackages: ['adm-zip'],
   outputFileTracingIncludes: {
-    '/**': ['./cache/content/**', './cache/sync-state.json', './guide-source.json'],
+    '/**': ['./cache/content/**', './cache/sync-state.json', './cache/assets-manifest.json', './guide-source.json'],
   },
-  cacheMaxMemorySize: 16 * 1024 * 1024,
+  outputFileTracingExcludes: {
+    '/**': ['./public/guide-assets/**'],
+  },
+  cacheMaxMemorySize: 40 * 1024 * 1024,
   compiler: {
     removeConsole: isProd ? { exclude: ['error', 'warn'] } : false,
   },

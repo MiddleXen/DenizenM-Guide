@@ -83,8 +83,6 @@ export interface GuidePage {
   breadcrumbs: BreadcrumbItem[];
   prev: NavPageRef | null;
   next: NavPageRef | null;
-  githubSourceUrl: string | null;
-  githubEditUrl: string | null;
 }
 
 export interface SearchDocument {

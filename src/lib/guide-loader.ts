@@ -127,18 +127,6 @@ interface RawParsedEntry {
   parsed: ParsedMarkdownDocument;
 }
 
-function buildGithubUrls(config: GuideConfig, sourcePath: string): { source: string | null; edit: string | null } {
-  if (!config.githubRepo) return { source: null, edit: null };
-  const encodedPath = sourcePath
-    .split('/')
-    .map((s) => encodeURIComponent(s))
-    .join('/');
-  return {
-    source: `https://github.com/${config.githubRepo}/blob/${encodeURIComponent(config.githubBranch)}/${encodedPath}`,
-    edit: `https://github.com/${config.githubRepo}/edit/${encodeURIComponent(config.githubBranch)}/${encodedPath}`,
-  };
-}
-
 function buildLocaleIndex(
   localeDir: string,
   locale: GuideLocale,
@@ -164,7 +152,6 @@ function buildLocaleIndex(
 
   const pagesBySlug: Record<string, GuidePage> = Object.create(null);
   for (const entry of Object.values(rawBySlug)) {
-    const gh = buildGithubUrls(config, entry.sourcePath);
     pagesBySlug[entry.slug] = {
       locale,
       slug: entry.slug,
@@ -189,8 +176,6 @@ function buildLocaleIndex(
       breadcrumbs: [],
       prev: null,
       next: null,
-      githubSourceUrl: gh.source,
-      githubEditUrl: gh.edit,
     };
   }
 
@@ -472,15 +457,28 @@ function buildLocaleIndex(
 
 export function loadGuideIndexFromDir(
   contentDir: string,
-  meta: { repo: string; branch: string; commit: string | null; assetsDir?: string }
+  meta: {
+    repo: string;
+    branch: string;
+    commit: string | null;
+    assetsDir?: string | null;
+    assetManifest?: ReadonlySet<string> | null;
+  }
 ): GuideIndex {
   const config = loadGuideConfig(contentDir, meta.repo, meta.branch);
-  const assetsDir = meta.assetsDir || path.join(process.cwd(), 'public', 'guide-assets');
+  const manifest = meta.assetManifest ?? null;
+  const assetsDir = meta.assetsDir || null;
 
   const assetExists = (relPath: string): boolean => {
-    const inAssets = safeResolveInside(assetsDir, relPath);
-    if (inAssets && fs.existsSync(inAssets)) return true;
-    const inContent = safeResolveInside(contentDir, relPath);
+    const normalizedRel = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+    if (manifest) {
+      return manifest.has(normalizedRel);
+    }
+    if (assetsDir) {
+      const inAssets = safeResolveInside(assetsDir, normalizedRel);
+      if (inAssets && fs.existsSync(inAssets)) return true;
+    }
+    const inContent = safeResolveInside(contentDir, normalizedRel);
     if (inContent && fs.existsSync(inContent)) return true;
     return false;
   };

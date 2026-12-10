@@ -4,7 +4,7 @@ import { GuidePageView } from '@/components/GuidePageView';
 import { getGuideIndex } from '@/lib/guide-store';
 import { ownGet } from '@/lib/util';
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export async function generateMetadata(): Promise<Metadata> {
   const index = await getGuideIndex();

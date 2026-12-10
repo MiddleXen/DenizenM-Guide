@@ -25,7 +25,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
   const totalPages = index.byLocale[locale]?.totalPages || index.totalPages;
 
   return (
-    <div className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7 flex flex-col">
+    <div className="flex-1 w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7 flex flex-col">
       {/* Top Breadcrumbs Bar */}
       <div
         role="navigation"
@@ -135,6 +135,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
                   <Link
                     key={item.slug || '__home'}
                     href={item.href}
+                    prefetch={false}
                     className="group block p-4 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border)] hover:border-[var(--accent-border)] shadow-[var(--card-shadow)] transition-colors no-underline hover:no-underline"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">

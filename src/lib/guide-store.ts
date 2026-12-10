@@ -78,6 +78,35 @@ export function getSyncStatePath(): string {
   return path.join(process.cwd(), 'cache', 'sync-state.json');
 }
 
+export function getAssetsManifestPath(): string {
+  return path.join(process.cwd(), 'cache', 'assets-manifest.json');
+}
+
+export function readAssetsManifest(): Set<string> | null {
+  try {
+    const p = getAssetsManifestPath();
+    if (!fs.existsSync(p)) return null;
+    const parsed = JSON.parse(fs.readFileSync(p, 'utf8')) as unknown;
+    if (!Array.isArray(parsed)) return null;
+    return new Set(parsed.filter((x): x is string => typeof x === 'string'));
+  } catch {
+    return null;
+  }
+}
+
+async function writeAssetsManifest(assetPaths: Iterable<string>, stamp: string): Promise<void> {
+  const sorted = Array.from(new Set(assetPaths)).sort();
+  const manifestPath = getAssetsManifestPath();
+  const tmpManifest = `${manifestPath}.tmp-${stamp}`;
+  await fsp.writeFile(tmpManifest, JSON.stringify(sorted, null, 2) + '\n', 'utf8');
+  await fsp.chmod(tmpManifest, 0o644).catch(() => {});
+  await fsp.rename(tmpManifest, manifestPath);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function readSyncState(): SyncStateFile | null {
   try {
     const p = getSyncStatePath();
@@ -164,7 +193,8 @@ async function cleanupStaleCacheArtifacts(cacheDir: string): Promise<void> {
         entry.name.startsWith('.guide-assets-staging-') ||
         entry.name.startsWith('.archive-') ||
         entry.name.startsWith('content.old-') ||
-        entry.name.startsWith('sync-state.json.tmp-')
+        entry.name.startsWith('sync-state.json.tmp-') ||
+        entry.name.startsWith('assets-manifest.json.tmp-')
       ) {
         await fsp.rm(path.join(cacheDir, entry.name), { recursive: true, force: true }).catch(() => {});
       }
@@ -210,24 +240,40 @@ export async function fetchRemoteBranchHead(repo: string, branch: string): Promi
   }
   const url = `https://github.com/${repo}.git/info/refs?service=git-upload-pack`;
   const ref = `refs/heads/${branch}`;
-  const res = await fetch(url, {
-    headers: { 'User-Agent': 'git/2.45 denizenm-guide-sync' },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (!res.ok) {
-    throw new Error(`${repo}: HTTP ${res.status}`);
+  let lastErr: unknown = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'git/2.45 denizenm-guide-sync' },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        throw new Error(`${repo}: HTTP ${res.status}`);
+      }
+      const buf = await readBoundedBuffer(res, 2 * 1024 * 1024);
+      const text = buf.toString('utf8');
+      for (const line of text.split('\n')) {
+        const m = /([0-9a-f]{40}) (\S+)/.exec(line);
+        if (m && m[2].replace(/\0.*$/, '') === ref) return m[1];
+      }
+      throw new Error(`${repo}: branch ref '${ref}' not found`);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 3) {
+        await sleep(1000 * attempt);
+      }
+    }
   }
-  const buf = await readBoundedBuffer(res, 2 * 1024 * 1024);
-  const text = buf.toString('utf8');
-  for (const line of text.split('\n')) {
-    const m = /([0-9a-f]{40}) (\S+)/.exec(line);
-    if (m && m[2].replace(/\0.*$/, '') === ref) return m[1];
-  }
-  throw new Error(`${repo}: branch ref '${ref}' not found`);
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
-async function copyDirContents(srcDir: string, dstDir: string, filter?: (relPath: string) => boolean): Promise<number> {
+async function copyDirContents(
+  srcDir: string,
+  dstDir: string,
+  filter?: (relPath: string) => boolean,
+  collectedPaths?: string[]
+): Promise<number> {
   let count = 0;
   async function walk(curSrc: string, relBase: string) {
     const entries = await fsp.readdir(curSrc, { withFileTypes: true });
@@ -244,6 +290,7 @@ async function copyDirContents(srcDir: string, dstDir: string, filter?: (relPath
         await fsp.mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
         const buf = await fsp.readFile(srcPath);
         await fsp.writeFile(target, buf, { mode: 0o644 });
+        collectedPaths?.push(rel);
         count++;
       }
     }
@@ -375,13 +422,21 @@ export async function syncGuideContent(): Promise<{
   // Local directory override mode (great for offline dev & testing)
   if (process.env.GUIDE_CONTENT_DIR && process.env.GUIDE_CONTENT_DIR.trim()) {
     const localDir = path.resolve(process.env.GUIDE_CONTENT_DIR.trim());
-    const assetsStaging = path.join(cacheDir, `.guide-assets-staging-${Date.now()}`);
+    const localStamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const assetsStaging = path.join(cacheDir, `.guide-assets-staging-${localStamp}`);
     await fsp.mkdir(assetsStaging, { recursive: true, mode: 0o755 });
     let assetFiles = 0;
+    const collectedAssets: string[] = [];
     try {
-      assetFiles = await copyDirContents(localDir, assetsStaging, (rel) => ALLOWED_ASSET_EXT_RE.test(rel));
+      assetFiles = await copyDirContents(
+        localDir,
+        assetsStaging,
+        (rel) => ALLOWED_ASSET_EXT_RE.test(rel),
+        collectedAssets
+      );
       await chmodTreeReadable(assetsStaging);
       await syncDirInPlace(assetsStaging, assetsDir);
+      await writeAssetsManifest(collectedAssets, localStamp);
     } finally {
       await fsp.rm(assetsStaging, { recursive: true, force: true }).catch(() => {});
     }
@@ -396,9 +451,9 @@ export async function syncGuideContent(): Promise<{
     console.warn('[guide-store] Could not fetch branch HEAD before archive sync:', err);
   }
 
-  const archiveUrl = remoteCommit
-    ? `https://github.com/${source.repo}/archive/${remoteCommit}.zip`
-    : source.archiveUrl;
+  const candidateUrls = remoteCommit
+    ? [`https://github.com/${source.repo}/archive/${remoteCommit}.zip`, source.archiveUrl]
+    : [source.archiveUrl];
 
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const tmpZipPath = path.join(cacheDir, `.archive-${stamp}.zip`);
@@ -408,17 +463,38 @@ export async function syncGuideContent(): Promise<{
 
   let markdownFiles = 0;
   let assetFiles = 0;
+  const collectedAssets: string[] = [];
 
   try {
-    const res = await fetch(archiveUrl, {
-      headers: { 'User-Agent': 'denizenm-guide-sync/1.0' },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(90_000),
-    });
-    if (!res.ok) {
-      throw new Error(`Failed to download guide archive (${archiveUrl}): HTTP ${res.status}`);
+    let downloaded = false;
+    let lastDownloadErr: unknown = null;
+    for (let attempt = 1; attempt <= 3 && !downloaded; attempt++) {
+      const targetUrl = candidateUrls[Math.min(attempt - 1, candidateUrls.length - 1)];
+      try {
+        const res = await fetch(targetUrl, {
+          headers: { 'User-Agent': 'denizenm-guide-sync/1.0' },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(90_000),
+        });
+        if (!res.ok) {
+          throw new Error(`Failed to download guide archive (${targetUrl}): HTTP ${res.status}`);
+        }
+        await downloadBoundedToFile(res, tmpZipPath, MAX_ARCHIVE_BYTES);
+        downloaded = true;
+      } catch (err) {
+        lastDownloadErr = err;
+        await fsp.rm(tmpZipPath, { force: true }).catch(() => {});
+        if (attempt < 3) {
+          console.warn(
+            `[guide-store] Archive download attempt ${attempt}/3 failed (${(err as Error)?.message || err}); retrying...`
+          );
+          await sleep(1500 * attempt);
+        }
+      }
     }
-    await downloadBoundedToFile(res, tmpZipPath, MAX_ARCHIVE_BYTES);
+    if (!downloaded) {
+      throw lastDownloadErr instanceof Error ? lastDownloadErr : new Error(String(lastDownloadErr));
+    }
 
     const zip = new AdmZip(tmpZipPath);
     const entries = zip.getEntries();
@@ -464,6 +540,7 @@ export async function syncGuideContent(): Promise<{
         await fsp.mkdir(path.dirname(dest), { recursive: true, mode: 0o755 });
         await fsp.writeFile(dest, data);
         await fsp.chmod(dest, 0o644).catch(() => {});
+        collectedAssets.push(relPath);
         assetFiles++;
       }
     }
@@ -477,6 +554,7 @@ export async function syncGuideContent(): Promise<{
     await swapDirectoryAtomic(contentStaging, contentDir);
     await syncDirInPlace(assetsStaging, assetsDir);
     await fsp.rm(assetsStaging, { recursive: true, force: true }).catch(() => {});
+    await writeAssetsManifest(collectedAssets, stamp);
 
     // GitHub zip comment often contains the exact 40-char commit SHA even if ref lookup failed
     const zipComment = zip.getZipComment().trim();
@@ -533,11 +611,13 @@ export async function getGuideIndex(): Promise<GuideIndex> {
       await syncGuideContent();
     }
     const syncState = readSyncState();
+    const assetManifest = readAssetsManifest();
     const index = loadGuideIndexFromDir(contentDir, {
       repo: syncState?.repo || source.repo,
       branch: syncState?.branch || source.branch,
       commit: isLocalOverride ? null : syncState?.commit || null,
-      assetsDir: getAssetsDir(),
+      assetsDir: assetManifest ? null : getAssetsDir(),
+      assetManifest,
     });
     globalStore.__denizenmGuideIndex = index;
     return index;
@@ -561,11 +641,13 @@ export async function reloadGuideIndex(): Promise<GuideIndex> {
     const source = readGuideSourceConfig();
     const syncRes = await syncGuideContent();
     const contentDir = getContentDir();
+    const assetManifest = readAssetsManifest();
     const index = loadGuideIndexFromDir(contentDir, {
       repo: source.repo,
       branch: source.branch,
       commit: syncRes.commit,
-      assetsDir: getAssetsDir(),
+      assetsDir: assetManifest ? null : getAssetsDir(),
+      assetManifest,
     });
     globalStore.__denizenmGuideIndex = index;
     globalStore.__denizenmGuideLastReloadAt = Date.now();
