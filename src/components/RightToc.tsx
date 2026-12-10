@@ -159,7 +159,8 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
     }
   }, [activeId]);
 
-  const handleLinkClick = (id: string) => {
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     engageClickLock(id);
     setActiveId(id);
   };
@@ -188,9 +189,9 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
                   }}
                   href={`#${h.id}`}
                   aria-current={isActive ? 'location' : undefined}
-                  onClick={() => handleLinkClick(h.id)}
+                  onClick={(e) => handleLinkClick(e, h.id)}
                   style={{ paddingLeft: `${padLeft}px` }}
-                  className={`block -ml-px py-1 pr-2.5 border-l-2 rounded-r-md transition-colors leading-snug whitespace-normal break-words [overflow-wrap:anywhere] no-underline hover:no-underline ${
+                  className={`block -ml-px py-1 pr-2.5 border-l-2 rounded-r-md transition-colors leading-snug whitespace-normal wrap-anywhere no-underline hover:no-underline ${
                     isActive
                       ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
                       : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-page)] hover:border-[var(--table-border-hover)]'

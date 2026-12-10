@@ -210,6 +210,7 @@ export function GuidePageView({
         {/* Right Sticky "On This Page" Outline with scrollspy (xl+) */}
         {showRightToc && (
           <RightToc
+            key={`${page.locale}:${page.slug}`}
             headings={page.headings}
             title={ui.onThisPage}
             minHeadingLevel={minHeadingLevel}

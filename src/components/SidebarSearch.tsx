@@ -134,7 +134,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
           e.preventDefault();
           submitFullSearch();
         }}
-        className="search-shell relative flex items-center w-full rounded-lg bg-[var(--input-bg)] border border-[var(--table-border-hover)]/85 hover:border-[var(--table-border-hover)]"
+        className="search-shell relative flex items-center w-full rounded-lg bg-[var(--input-bg)] border border-[var(--table-border-hover)] hover:border-[var(--accent-border)]"
       >
         <Search className="ml-2.5 w-4 h-4 text-[var(--text-muted)] pointer-events-none flex-shrink-0" />
         <input
@@ -157,7 +157,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
             if (query.trim()) setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          className="flex-1 min-w-0 px-2.5 py-2 bg-transparent text-[13px] leading-snug text-[var(--text-page)] placeholder-[var(--text-muted)] focus:outline-none"
+          className="flex-1 min-w-0 px-2.5 py-2 bg-transparent text-[13px] leading-snug text-[var(--text-page)] placeholder:text-[var(--text-muted)] placeholder:opacity-100 focus:outline-none"
         />
         {query && (
           <button
@@ -177,7 +177,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
       </form>
 
       {open && query.trim().length > 0 && (
-        <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border)] shadow-2xl overflow-hidden z-[90] animate-fade-in">
+        <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border-hover)] shadow-2xl overflow-hidden z-[90] animate-fade-in">
           {layoutCorrected && effectiveQuery && (
             <div className="px-3 py-1.5 text-[11px] bg-[var(--accent-soft)] text-[var(--accent-primary)] border-b border-[var(--row-border)]">
               {ui.layoutCorrectedPrefix} <span className="font-mono font-semibold">{effectiveQuery}</span>
@@ -211,13 +211,13 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
                   >
                     <div className="flex items-start gap-1.5">
                       <FileText className="w-3 h-3 mt-0.5 text-[var(--accent-primary)] flex-shrink-0" />
-                      <span className="text-xs font-semibold leading-snug line-clamp-2 break-words">{item.title}</span>
+                      <span className="text-xs font-semibold leading-snug line-clamp-2 wrap-anywhere">{item.title}</span>
                     </div>
-                    <div className="mt-0.5 text-[10px] font-medium text-[var(--accent-primary)] opacity-85 truncate">
+                    <div className="mt-0.5 text-[10px] font-medium text-[var(--accent-primary)] opacity-90 truncate">
                       {item.sectionTitle}
                     </div>
                     {item.snippet && (
-                      <p className="mt-0.5 text-[11px] text-[var(--text-muted)] line-clamp-2 leading-snug">
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)] line-clamp-2 leading-snug">
                         {item.snippet}
                       </p>
                     )}
@@ -230,14 +230,14 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
           <button
             type="button"
             onClick={submitFullSearch}
-            className="w-full px-3 py-2 text-[11px] font-semibold text-[var(--accent-primary)] bg-[var(--primary-row-bg)] hover:bg-[var(--accent-soft)] border-t border-[var(--row-border)] flex items-center justify-between cursor-pointer"
+            className="w-full px-3 py-2 text-[11px] font-semibold text-[var(--accent-primary)] bg-[var(--primary-row-bg)] hover:bg-[var(--accent-soft)] border-t border-[var(--row-border)] flex items-center justify-between gap-2 text-left cursor-pointer"
           >
-            <span>
+            <span className="min-w-0 flex-1 wrap-anywhere">
               {totalMatches > 0
                 ? ui.seeAllResultsCount(totalMatches, query.trim())
                 : ui.seeAllResults(query.trim())}
             </span>
-            <ArrowRight className="w-3 h-3" />
+            <ArrowRight className="w-3 h-3 flex-shrink-0" />
           </button>
         </div>
       )}

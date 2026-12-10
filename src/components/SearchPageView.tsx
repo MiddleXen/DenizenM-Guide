@@ -78,7 +78,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
         </p>
 
         <form action={searchAction} method="get" className="mt-5 max-w-2xl">
-          <div className="search-shell flex items-center rounded-xl bg-[var(--input-bg)] border border-[var(--table-border-hover)]/85 hover:border-[var(--table-border-hover)] p-1.5 shadow-[var(--card-shadow)]">
+          <div className="search-shell flex items-center rounded-xl bg-[var(--input-bg)] border border-[var(--table-border-hover)] hover:border-[var(--accent-border)] p-1.5 shadow-[var(--card-shadow)]">
             <Search className="ml-2.5 w-4 h-4 text-[var(--text-muted)] flex-shrink-0" />
             <input
               type="text"
@@ -87,7 +87,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
               placeholder={ui.searchPageInputPlaceholder}
               aria-label={ui.searchAriaLabel}
               autoFocus
-              className="flex-1 min-w-0 px-3 py-1.5 bg-transparent text-sm text-[var(--text-page)] placeholder-[var(--text-muted)] focus:outline-none"
+              className="flex-1 min-w-0 px-3 py-1.5 bg-transparent text-sm text-[var(--text-page)] placeholder:text-[var(--text-muted)] placeholder:opacity-100 focus:outline-none"
             />
             <button
               type="submit"
@@ -140,7 +140,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-start gap-2 min-w-0">
                         <FileText className="w-4 h-4 mt-1 text-[var(--accent-primary)] flex-shrink-0" />
-                        <h2 className="font-display text-base font-bold text-[var(--text-page)] group-hover:text-[var(--accent-primary)] transition-colors leading-snug break-words">
+                        <h2 className="font-display text-base font-bold text-[var(--text-page)] group-hover:text-[var(--accent-primary)] transition-colors leading-snug wrap-anywhere">
                           {item.title}
                         </h2>
                       </div>
@@ -153,7 +153,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
                         {item.snippet}
                       </p>
                     )}
-                    <div className="mt-2 text-[11px] font-mono text-[var(--text-muted)] opacity-75">
+                    <div className="mt-2 text-[11px] font-mono text-[var(--text-muted)]">
                       {item.href}
                     </div>
                   </Link>

@@ -7,6 +7,8 @@
     --font-display: var(--font-space-grotesk), var(--font-inter), "Space Grotesk", "Inter", "Segoe UI Variable Display", -apple-system, BlinkMacSystemFont, sans-serif;
     --font-sans: var(--font-plus-jakarta), var(--font-inter), "Plus Jakarta Sans", "Inter", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --default-font-feature-settings: "liga" 0, "calt" 0, "dlig" 0, "clig" 0;
+    --default-mono-font-feature-settings: "liga" 0, "calt" 0, "dlig" 0, "clig" 0;
 
     /* Light (exact DenizenM-Meta palette) */
     --bg-page: #f7f9f8;
@@ -54,7 +56,7 @@
     --primary-row-bg: #0f161b;
     --code-bg: #060a0d;
     --code-border: #19242c;
-    --input-bg: #080d10;
+    --input-bg: #0f171c;
     --flash-bg: rgba(0, 188, 140, 0.24);
 
     --accent-primary: #00bc8c;
@@ -85,7 +87,7 @@
     --primary-row-bg: #0d1113;
     --code-bg: #040506;
     --code-border: #151b1d;
-    --input-bg: #07090a;
+    --input-bg: #0d1215;
     --flash-bg: rgba(16, 185, 129, 0.24);
 
     --accent-primary: #10b981;
@@ -116,7 +118,7 @@
     --primary-row-bg: #181c23;
     --code-bg: #0e1015;
     --code-border: #252a34;
-    --input-bg: #101318;
+    --input-bg: #181d25;
     --flash-bg: rgba(56, 189, 248, 0.24);
 
     --accent-primary: #38bdf8;

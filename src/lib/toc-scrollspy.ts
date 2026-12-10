@@ -39,8 +39,8 @@ export function pickActiveHeadingId(
   }
 
   const atBottom =
-    metrics.scrollHeight > metrics.innerHeight + 8 &&
-    Math.ceil(metrics.scrollY + metrics.innerHeight) >= metrics.scrollHeight - 8;
+    metrics.scrollHeight > metrics.innerHeight + 24 &&
+    Math.ceil(metrics.scrollY + metrics.innerHeight) >= metrics.scrollHeight - 2;
   if (atBottom) {
     return elements[elements.length - 1].id;
   }

@@ -167,7 +167,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                         onFocus={() => prefetchHref(section.href)}
                         onPointerDown={() => prefetchHref(section.href)}
                         onClick={() => handleSectionLinkClick(section.slug, section.href)}
-                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-[13px] leading-snug whitespace-normal break-words [overflow-wrap:anywhere] no-underline hover:no-underline ${
+                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-[13px] leading-snug whitespace-normal wrap-anywhere no-underline hover:no-underline ${
                           isSectionExact
                             ? 'font-semibold text-[var(--accent-primary)]'
                             : isInsideSection
@@ -181,7 +181,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                       <button
                         type="button"
                         onClick={() => toggleSection(section.slug)}
-                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-left text-[13px] leading-snug whitespace-normal break-words [overflow-wrap:anywhere] transition-none cursor-pointer ${
+                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-left text-[13px] leading-snug whitespace-normal wrap-anywhere transition-none cursor-pointer ${
                           isInsideSection ? 'font-semibold text-[var(--text-page)]' : 'font-medium text-inherit'
                         }`}
                       >
@@ -209,7 +209,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                                   : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-page)] hover:bg-[var(--card-bg)]'
                               }`}
                             >
-                              <span className="min-w-0 flex-1 whitespace-normal break-words [overflow-wrap:anywhere]">
+                              <span className="min-w-0 flex-1 whitespace-normal wrap-anywhere">
                                 {item.title}
                               </span>
                               {item.badge && (

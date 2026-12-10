@@ -579,7 +579,20 @@ test('toc-scrollspy decodes hashes and picks active heading across scroll positi
     'intro'
   );
 
-  // Scrolled to bottom of a scrollable page: highlights final heading even if its top > offset
+  // Barely-scrollable short page (15px overflow): tiny 11px scroll must NOT snap to last heading
+  assert.equal(
+    pickActiveHeadingId(
+      [
+        { id: 'intro', top: 150 },
+        { id: 'operators', top: 380 },
+        { id: 'examples', top: 620 },
+      ],
+      { scrollY: 11, innerHeight: 900, scrollHeight: 915 }
+    ),
+    'intro'
+  );
+
+  // Scrolled to bottom of a scrollable page (within 2px): highlights final heading even if its top > offset
   assert.equal(
     pickActiveHeadingId(
       [
@@ -587,17 +600,39 @@ test('toc-scrollspy decodes hashes and picks active heading across scroll positi
         { id: 'operators', top: -300 },
         { id: 'examples', top: 320 },
       ],
-      { scrollY: 1595, innerHeight: 800, scrollHeight: 2400 }
+      { scrollY: 1599, innerHeight: 800, scrollHeight: 2400 }
     ),
     'examples'
   );
+
+  // Scrolling up off the bottom (6px away) immediately leaves atBottom and tracks active section
+  assert.equal(
+    pickActiveHeadingId(
+      [
+        { id: 'intro', top: -1194 },
+        { id: 'operators', top: -294 },
+        { id: 'examples', top: 326 },
+      ],
+      { scrollY: 1594, innerHeight: 800, scrollHeight: 2400 }
+    ),
+    'operators'
+  );
 });
 
-test('UI components enforce sidebar title wrapping, disabled code ligatures, and clean dual-license footer', () => {
+test('UI components enforce sidebar title wrapping, disabled code ligatures, keyed RightToc, and clean dual-license footer', () => {
   const sidebarNavSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SidebarNav.tsx'), 'utf8');
   assert.doesNotMatch(sidebarNavSrc, /\btruncate\b/);
   assert.match(sidebarNavSrc, /whitespace-normal/);
-  assert.match(sidebarNavSrc, /break-words/);
+  assert.match(sidebarNavSrc, /wrap-anywhere/);
+  assert.doesNotMatch(sidebarNavSrc, /break-words\s+\[overflow-wrap:anywhere\]/);
+
+  const rightTocSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/RightToc.tsx'), 'utf8');
+  assert.match(rightTocSrc, /wrap-anywhere/);
+  assert.doesNotMatch(rightTocSrc, /break-words\s+\[overflow-wrap:anywhere\]/);
+  assert.match(rightTocSrc, /e\.metaKey\s*\|\|\s*e\.ctrlKey/);
+
+  const pageViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuidePageView.tsx'), 'utf8');
+  assert.match(pageViewSrc, /<RightToc[\s\S]*key=/);
 
   const footerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideFooter.tsx'), 'utf8');
   assert.doesNotMatch(footerSrc, /\/api\/search|footerSearch|footerSearchApi/);
@@ -605,6 +640,7 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, and
   assert.match(footerSrc, /DenizenM-Guide\/blob\/main\/LICENSE/);
 
   const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/globals.css'), 'utf8');
+  assert.match(cssSrc, /--default-mono-font-feature-settings:\s*"liga" 0,\s*"calt" 0/);
   assert.match(cssSrc, /font-variant-ligatures:\s*none/);
   assert.match(cssSrc, /"calt"\s*0/);
   assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
