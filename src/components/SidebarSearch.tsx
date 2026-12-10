@@ -209,9 +209,9 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
                         : 'hover:bg-[var(--code-bg)] text-[var(--text-page)]'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5">
-                      <FileText className="w-3 h-3 text-[var(--accent-primary)] flex-shrink-0" />
-                      <span className="text-xs font-semibold truncate">{item.title}</span>
+                    <div className="flex items-start gap-1.5">
+                      <FileText className="w-3 h-3 mt-0.5 text-[var(--accent-primary)] flex-shrink-0" />
+                      <span className="text-xs font-semibold leading-snug line-clamp-2 break-words">{item.title}</span>
                     </div>
                     <div className="mt-0.5 text-[10px] font-medium text-[var(--accent-primary)] opacity-85 truncate">
                       {item.sectionTitle}

@@ -168,7 +168,7 @@ export function GuideShell({
       </div>
 
       {/* Scrollable Navigation Tree */}
-      <div className="flex-1 overflow-y-auto overscroll-contain guide-sidebar-scroll">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain guide-sidebar-scroll">
         <SidebarNav
           navGroups={navGroups}
           onNavigate={isMobile ? closeMobile : undefined}

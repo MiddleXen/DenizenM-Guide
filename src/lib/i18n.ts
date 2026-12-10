@@ -52,6 +52,7 @@ export interface GuideUiStrings {
   noMatchingPages: string;
   tryMetaHintPrefix: string;
   metaDocsFullName: string;
+  metaDocsTitle: string;
   onThisPage: string;
   previous: string;
   next: string;
@@ -123,6 +124,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     noMatchingPages: 'No matching guide pages found.',
     tryMetaHintPrefix: 'Try fewer keywords, or search commands & tags directly in',
     metaDocsFullName: 'DenizenM Meta Documentation',
+    metaDocsTitle: 'DenizenM Meta Documentation',
     onThisPage: 'On This Page',
     previous: 'Previous',
     next: 'Next',
@@ -198,6 +200,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     noMatchingPages: 'Подходящих страниц не найдено.',
     tryMetaHintPrefix: 'Попробуйте сократить запрос или поищите команды и теги в',
     metaDocsFullName: 'документации DenizenM Meta',
+    metaDocsTitle: 'Документация DenizenM Meta',
     onThisPage: 'На этой странице',
     previous: 'Назад',
     next: 'Далее',

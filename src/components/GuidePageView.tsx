@@ -102,7 +102,7 @@ export function GuidePageView({
 
           <MetaLink
             defaultBaseUrl={config.metaUrl}
-            title={ui.metaDocsFullName}
+            title={ui.metaDocsTitle}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card-bg)] border border-[var(--table-border)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
           >
             <Terminal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />

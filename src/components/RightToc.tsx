@@ -2,6 +2,11 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GuideHeading } from '@/lib/guide-types';
+import {
+  decodeHashId,
+  pickActiveHeadingId,
+  TOC_ACTIVATION_OFFSET_PX,
+} from '@/lib/toc-scrollspy';
 
 interface RightTocProps {
   headings: GuideHeading[];
@@ -9,18 +14,8 @@ interface RightTocProps {
   minHeadingLevel: number;
 }
 
-const ACTIVATION_OFFSET_PX = 116;
 const CLICK_LOCK_MS = 550;
-
-function decodeHashId(rawHash: string): string {
-  if (!rawHash || rawHash === '#') return '';
-  const raw = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
+const SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' ']);
 
 export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
   const headingIds = useMemo(() => headings.map((h) => h.id), [headings]);
@@ -39,6 +34,19 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
     clickLockRef.current.id = '';
   }, []);
 
+  const engageClickLock = useCallback(
+    (id: string) => {
+      clearClickLock();
+      if (!id) return;
+      clickLockRef.current.id = id;
+      clickLockRef.current.timer = window.setTimeout(() => {
+        clickLockRef.current.id = '';
+        clickLockRef.current.timer = null;
+      }, CLICK_LOCK_MS);
+    },
+    [clearClickLock]
+  );
+
   const computeActiveId = useCallback((): string => {
     if (headingIds.length === 0) return '';
 
@@ -51,26 +59,12 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
     }
     if (elements.length === 0) return headingIds[0];
 
-    const scrollY = window.scrollY;
-    if (scrollY <= 10) {
-      return elements[0].id;
-    }
-
-    const docEl = document.documentElement;
-    const atBottom = Math.ceil(scrollY + window.innerHeight) >= docEl.scrollHeight - 8;
-    if (atBottom) {
-      return elements[elements.length - 1].id;
-    }
-
-    let current = elements[0].id;
-    for (const item of elements) {
-      if (item.top <= ACTIVATION_OFFSET_PX) {
-        current = item.id;
-      } else {
-        break;
-      }
-    }
-    return current;
+    return pickActiveHeadingId(elements, {
+      scrollY: window.scrollY,
+      innerHeight: window.innerHeight,
+      scrollHeight: document.documentElement.scrollHeight,
+      activationOffsetPx: TOC_ACTIVATION_OFFSET_PX,
+    });
   }, [headingIds]);
 
   useEffect(() => {
@@ -82,6 +76,7 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
 
     const initialHash = decodeHashId(window.location.hash);
     if (initialHash && headingIdSet.has(initialHash)) {
+      engageClickLock(initialHash);
       setActiveId(initialHash);
     } else {
       setActiveId(computeActiveId());
@@ -103,9 +98,10 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
     const onHashChange = () => {
       const hashId = decodeHashId(window.location.hash);
       if (hashId && headingIdSet.has(hashId)) {
-        clearClickLock();
+        engageClickLock(hashId);
         setActiveId(hashId);
       } else {
+        clearClickLock();
         scheduleUpdate();
       }
     };
@@ -117,11 +113,22 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
       }
     };
 
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!clickLockRef.current.id || !SCROLL_KEYS.has(e.key)) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      clearClickLock();
+      scheduleUpdate();
+    };
+
     window.addEventListener('scroll', scheduleUpdate, { passive: true });
     window.addEventListener('resize', scheduleUpdate, { passive: true });
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('wheel', onManualScrollIntent, { passive: true });
     window.addEventListener('touchmove', onManualScrollIntent, { passive: true });
+    window.addEventListener('keydown', onKeyDown);
 
     return () => {
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
@@ -131,8 +138,9 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('wheel', onManualScrollIntent);
       window.removeEventListener('touchmove', onManualScrollIntent);
+      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [headingIds, headingIdSet, computeActiveId, clearClickLock]);
+  }, [headingIds, headingIdSet, computeActiveId, clearClickLock, engageClickLock]);
 
   // Keep the active TOC link visible inside the sticky right aside without scrolling the main page.
   useEffect(() => {
@@ -152,20 +160,15 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
   }, [activeId]);
 
   const handleLinkClick = (id: string) => {
-    clearClickLock();
+    engageClickLock(id);
     setActiveId(id);
-    clickLockRef.current.id = id;
-    clickLockRef.current.timer = window.setTimeout(() => {
-      clickLockRef.current.id = '';
-      clickLockRef.current.timer = null;
-    }, CLICK_LOCK_MS);
   };
 
   return (
     <aside
       ref={asideRef}
       aria-label={title}
-      className="hidden xl:block w-[232px] flex-shrink-0 sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto guide-sidebar-scroll"
+      className="hidden xl:block w-[232px] flex-shrink-0 sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto overflow-x-hidden guide-sidebar-scroll"
     >
       <div className="border-l border-[var(--row-border)]">
         <div className="pl-3.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)] mb-2">
@@ -187,7 +190,7 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
                   aria-current={isActive ? 'location' : undefined}
                   onClick={() => handleLinkClick(h.id)}
                   style={{ paddingLeft: `${padLeft}px` }}
-                  className={`block -ml-px py-1 pr-2.5 border-l-2 rounded-r-md transition-colors leading-snug no-underline hover:no-underline ${
+                  className={`block -ml-px py-1 pr-2.5 border-l-2 rounded-r-md transition-colors leading-snug whitespace-normal break-words [overflow-wrap:anywhere] no-underline hover:no-underline ${
                     isActive
                       ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold'
                       : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-page)] hover:border-[var(--table-border-hover)]'

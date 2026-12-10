@@ -56,6 +56,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
           )}
           <MetaLink
             defaultBaseUrl={index.config.metaUrl}
+            title={ui.metaDocsTitle}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card-bg)] border border-[var(--table-border)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
           >
             <Terminal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
@@ -77,7 +78,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
         </p>
 
         <form action={searchAction} method="get" className="mt-5 max-w-2xl">
-          <div className="search-shell flex items-center rounded-xl bg-[var(--input-bg)] border border-[var(--table-border)] p-1.5 shadow-[var(--card-shadow)]">
+          <div className="search-shell flex items-center rounded-xl bg-[var(--input-bg)] border border-[var(--table-border-hover)]/85 hover:border-[var(--table-border-hover)] p-1.5 shadow-[var(--card-shadow)]">
             <Search className="ml-2.5 w-4 h-4 text-[var(--text-muted)] flex-shrink-0" />
             <input
               type="text"
@@ -137,9 +138,9 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
                     className="group block p-4 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border)] hover:border-[var(--accent-border)] shadow-[var(--card-shadow)] transition-colors no-underline hover:no-underline"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileText className="w-4 h-4 text-[var(--accent-primary)] flex-shrink-0" />
-                        <h2 className="font-display text-base font-bold text-[var(--text-page)] group-hover:text-[var(--accent-primary)] transition-colors truncate">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <FileText className="w-4 h-4 mt-1 text-[var(--accent-primary)] flex-shrink-0" />
+                        <h2 className="font-display text-base font-bold text-[var(--text-page)] group-hover:text-[var(--accent-primary)] transition-colors leading-snug break-words">
                           {item.title}
                         </h2>
                       </div>

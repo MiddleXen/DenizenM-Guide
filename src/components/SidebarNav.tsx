@@ -131,7 +131,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
               return (
                 <li key={section.slug}>
                   <div
-                    className={`flex items-center rounded-lg border ${
+                    className={`flex items-start rounded-lg border ${
                       isSectionExact
                         ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-primary)]'
                         : isInsideSection
@@ -154,7 +154,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                         )}
                       </button>
                     ) : (
-                      <span className="pl-2.5 pr-1 py-2 flex-shrink-0">
+                      <span className="pl-2.5 pr-1 pt-[9px] pb-2 flex-shrink-0">
                         <ChevronRight className="w-3 h-3 opacity-50" />
                       </span>
                     )}
@@ -167,7 +167,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                         onFocus={() => prefetchHref(section.href)}
                         onPointerDown={() => prefetchHref(section.href)}
                         onClick={() => handleSectionLinkClick(section.slug, section.href)}
-                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-[13px] leading-snug no-underline hover:no-underline truncate ${
+                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-[13px] leading-snug whitespace-normal break-words [overflow-wrap:anywhere] no-underline hover:no-underline ${
                           isSectionExact
                             ? 'font-semibold text-[var(--accent-primary)]'
                             : isInsideSection
@@ -181,7 +181,7 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                       <button
                         type="button"
                         onClick={() => toggleSection(section.slug)}
-                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-left text-[13px] leading-snug truncate transition-none cursor-pointer ${
+                        className={`flex-1 min-w-0 pr-2.5 py-1.5 text-left text-[13px] leading-snug whitespace-normal break-words [overflow-wrap:anywhere] transition-none cursor-pointer ${
                           isInsideSection ? 'font-semibold text-[var(--text-page)]' : 'font-medium text-inherit'
                         }`}
                       >
@@ -203,15 +203,17 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                               onFocus={() => prefetchHref(item.href)}
                               onPointerDown={() => prefetchHref(item.href)}
                               onClick={() => handleItemClick(item.href)}
-                              className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug border no-underline hover:no-underline ${
+                              className={`flex items-start justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug border no-underline hover:no-underline ${
                                 isActive
                                   ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-primary)] font-semibold'
                                   : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-page)] hover:bg-[var(--card-bg)]'
                               }`}
                             >
-                              <span className="truncate">{item.title}</span>
+                              <span className="min-w-0 flex-1 whitespace-normal break-words [overflow-wrap:anywhere]">
+                                {item.title}
+                              </span>
                               {item.badge && (
-                                <span className="text-[9.5px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[var(--code-bg)] text-[var(--accent-primary)] border border-[var(--table-border)] flex-shrink-0">
+                                <span className="mt-0.5 text-[9.5px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[var(--code-bg)] text-[var(--accent-primary)] border border-[var(--table-border)] flex-shrink-0">
                                   {item.badge}
                                 </span>
                               )}

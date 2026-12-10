@@ -16,6 +16,7 @@ import { getAssetsDir, getContentDir, readAssetsManifest } from '../src/lib/guid
 import { getLocaleFromPathname, getUiStrings, localizeHref, stripLocalePrefix } from '../src/lib/i18n';
 import { parseMarkdownDocument, resolveMarkdownHref, resolveMarkdownImageSrc } from '../src/lib/markdown';
 import { searchGuides } from '../src/lib/search';
+import { decodeHashId, pickActiveHeadingId } from '../src/lib/toc-scrollspy';
 import { normalizeGuideSlug, ownGet, safeResolveInside, slugToHref, slugifyHeading } from '../src/lib/util';
 import { buildSourceStateKey, isValidHttpsUrl } from '../src/lib/vercel-deploy-hook';
 
@@ -523,4 +524,88 @@ test('companion-url resolves and rewrites Meta links between Vercel and MiddleXe
     if (prevVercelProd === undefined) delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
     else process.env.VERCEL_PROJECT_PRODUCTION_URL = prevVercelProd;
   }
+});
+
+test('toc-scrollspy decodes hashes and picks active heading across scroll positions', () => {
+  assert.equal(decodeHashId(''), '');
+  assert.equal(decodeHashId('#'), '');
+  assert.equal(decodeHashId('#getting-started'), 'getting-started');
+  assert.equal(decodeHashId('#%D1%81%D0%B8%D0%BD%D1%82%D0%B0%D0%BA%D1%81%D0%B8%D1%81'), 'синтаксис');
+  assert.equal(decodeHashId('#%E0%A4%A'), '%E0%A4%A');
+
+  assert.equal(
+    pickActiveHeadingId([], { scrollY: 0, innerHeight: 800, scrollHeight: 2000 }),
+    ''
+  );
+
+  const headings = [
+    { id: 'intro', top: 160 },
+    { id: 'operators', top: 520 },
+    { id: 'examples', top: 1120 },
+  ];
+
+  // Top of page highlights first heading even on short pages where scrollHeight <= innerHeight
+  assert.equal(
+    pickActiveHeadingId(headings, { scrollY: 0, innerHeight: 900, scrollHeight: 850 }),
+    'intro'
+  );
+  assert.equal(
+    pickActiveHeadingId(headings, { scrollY: 8, innerHeight: 800, scrollHeight: 2400 }),
+    'intro'
+  );
+
+  // Scrolled into middle section: last heading with top <= activationOffsetPx (116)
+  assert.equal(
+    pickActiveHeadingId(
+      [
+        { id: 'intro', top: -400 },
+        { id: 'operators', top: 96 },
+        { id: 'examples', top: 640 },
+      ],
+      { scrollY: 560, innerHeight: 800, scrollHeight: 2400 }
+    ),
+    'operators'
+  );
+
+  // Scrolled partway before first heading crosses offset: stays on first heading
+  assert.equal(
+    pickActiveHeadingId(
+      [
+        { id: 'intro', top: 140 },
+        { id: 'operators', top: 500 },
+      ],
+      { scrollY: 40, innerHeight: 800, scrollHeight: 2400 }
+    ),
+    'intro'
+  );
+
+  // Scrolled to bottom of a scrollable page: highlights final heading even if its top > offset
+  assert.equal(
+    pickActiveHeadingId(
+      [
+        { id: 'intro', top: -1200 },
+        { id: 'operators', top: -300 },
+        { id: 'examples', top: 320 },
+      ],
+      { scrollY: 1595, innerHeight: 800, scrollHeight: 2400 }
+    ),
+    'examples'
+  );
+});
+
+test('UI components enforce sidebar title wrapping, disabled code ligatures, and clean dual-license footer', () => {
+  const sidebarNavSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SidebarNav.tsx'), 'utf8');
+  assert.doesNotMatch(sidebarNavSrc, /\btruncate\b/);
+  assert.match(sidebarNavSrc, /whitespace-normal/);
+  assert.match(sidebarNavSrc, /break-words/);
+
+  const footerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideFooter.tsx'), 'utf8');
+  assert.doesNotMatch(footerSrc, /\/api\/search|footerSearch|footerSearchApi/);
+  assert.match(footerSrc, /Denizen-Beginners-Guide\/blob\/master\/LICENSE\.txt/);
+  assert.match(footerSrc, /DenizenM-Guide\/blob\/main\/LICENSE/);
+
+  const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/globals.css'), 'utf8');
+  assert.match(cssSrc, /font-variant-ligatures:\s*none/);
+  assert.match(cssSrc, /"calt"\s*0/);
+  assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
 });
