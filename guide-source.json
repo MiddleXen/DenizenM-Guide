@@ -1,0 +1,6 @@
+{
+  "$comment": "Source repository for Markdown guides & images. Synced at build time via scripts/sync-guides.ts and reloaded in-place via /api/check-update or /webhook/reload.",
+  "repo": "MiddleXen/DenizenM-Guide-Content",
+  "branch": "main",
+  "archiveUrl": "https://github.com/MiddleXen/DenizenM-Guide-Content/archive/main.zip"
+}

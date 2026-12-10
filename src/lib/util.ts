@@ -1,0 +1,104 @@
+import path from 'node:path';
+
+/** Own-property lookup that never resolves Object.prototype keys like `constructor` or `__proto__`. */
+export function ownGet<T>(record: Record<string, T> | null | undefined, key: string): T | undefined {
+  if (!record || !Object.prototype.hasOwnProperty.call(record, key)) return undefined;
+  return record[key];
+}
+
+export function escapeForHTML(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/\0/g, ' ')
+    .replace(/\t/g, '    ')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function escapeHtmlAttr(text: string): string {
+  return escapeForHTML(text)
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Deterministic heading slugger supporting both Latin and Cyrillic text (and other Unicode letters/numbers).
+ */
+export function slugifyHeading(text: string, used?: Set<string>): string {
+  const cleaned = text
+    .trim()
+    .toLowerCase()
+    .replace(/[`'"()[\]{}<>:;!?.,/\\|+=*&^%$#@~]/g, '')
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  const base = cleaned || 'section';
+  if (!used) return base;
+
+  let candidate = base;
+  let n = 2;
+  while (used.has(candidate)) {
+    candidate = `${base}-${n}`;
+    n++;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
+/**
+ * Normalizes a guide path/slug to canonical form:
+ * - "index", "index.md", "index.html", "/" -> ""
+ * - "/guides/first-steps/index.md" -> "guides/first-steps"
+ * - "/guides/first-steps/task-script.html" -> "guides/first-steps/task-script"
+ */
+export function normalizeGuideSlug(raw: string): string {
+  let s = raw.trim().replace(/\\/g, '/');
+  // Drop query & hash if caller didn't split them
+  const hashIdx = s.indexOf('#');
+  if (hashIdx !== -1) s = s.slice(0, hashIdx);
+  const queryIdx = s.indexOf('?');
+  if (queryIdx !== -1) s = s.slice(0, queryIdx);
+
+  s = s.replace(/^\/+|\/+$/g, '');
+  s = s.replace(/\.(md|html)$/i, '');
+  if (s === 'index') return '';
+  if (s.endsWith('/index')) s = s.slice(0, -'/index'.length);
+  return s.replace(/^\/+|\/+$/g, '');
+}
+
+export function slugToHref(slug: string): string {
+  const norm = normalizeGuideSlug(slug);
+  return norm ? `/${norm}` : '/';
+}
+
+/**
+ * Resolves a relative path safely inside a base directory, returning null if it escapes rootDir.
+ */
+export function safeResolveInside(rootDir: string, relPath: string): string | null {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(resolvedRoot, relPath);
+  if (resolvedTarget === resolvedRoot) return resolvedTarget;
+  if (resolvedTarget.startsWith(resolvedRoot + path.sep)) return resolvedTarget;
+  return null;
+}
+
+/** Strips basic Markdown inline formatting for clean plain-text excerpts and headings. */
+export function stripInlineMarkdown(md: string): string {
+  return md
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .replace(/~~(.*?)~~/g, '$1')
+    .replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

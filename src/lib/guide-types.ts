@@ -1,0 +1,123 @@
+export interface GuideConfig {
+  siteName: string;
+  siteSubtitle: string;
+  brandPrefix: string;
+  brandAccent: string;
+  metaUrl: string;
+  discordUrl: string;
+  githubRepo: string;
+  githubBranch: string;
+  rewriteMetaLinks: boolean;
+  sidebarGroups: string[];
+}
+
+export interface GuideHeading {
+  level: number;
+  text: string;
+  id: string;
+}
+
+export interface BreadcrumbItem {
+  label: string;
+  href: string;
+}
+
+export interface NavPageRef {
+  slug: string; // "" for home, "guides/first-steps" for section index, "guides/first-steps/task-script" for page
+  href: string; // "/" or "/guides/first-steps/task-script"
+  title: string;
+  badge?: string;
+}
+
+export interface NavSection {
+  slug: string; // e.g. "guides/first-steps"
+  href: string; // e.g. "/guides/first-steps"
+  title: string;
+  description: string;
+  groupIndex: number;
+  items: NavPageRef[];
+}
+
+export interface NavGroup {
+  label: string;
+  sections: NavSection[];
+}
+
+export interface ToctreeBlock {
+  maxdepth: number;
+  titlesonly: boolean;
+  caption?: string;
+  entries: string[]; // normalized guide slugs
+}
+
+export interface GuidePage {
+  /** Normalized slug: "" for root index, "guides/first-steps" for section index, "guides/first-steps/task-script" for leaf */
+  slug: string;
+  /** Canonical URL path: "/" or "/guides/..." */
+  href: string;
+  /** Relative file path inside the content repo, e.g. "index.md" or "guides/first-steps/task-script.md" */
+  sourcePath: string;
+  /** Whether this page came from an index.md file */
+  isIndex: boolean;
+  /** Section slug if inside a section, e.g. "guides/first-steps" */
+  sectionSlug: string | null;
+  /** Section display title if inside a section */
+  sectionTitle: string | null;
+  title: string;
+  description: string;
+  badge?: string;
+  order?: number;
+  draft?: boolean;
+  hidden?: boolean;
+  showToc?: boolean;
+  headings: GuideHeading[];
+  html: string;
+  plainText: string;
+  wordCount: number;
+  readingTimeMinutes: number;
+  toctrees: ToctreeBlock[];
+  breadcrumbs: BreadcrumbItem[];
+  prev: NavPageRef | null;
+  next: NavPageRef | null;
+  githubSourceUrl: string | null;
+  githubEditUrl: string | null;
+}
+
+export interface SearchDocument {
+  slug: string;
+  href: string;
+  title: string;
+  titleLower: string;
+  sectionTitle: string;
+  sectionLower: string;
+  description: string;
+  headingsText: string;
+  headingsLower: string;
+  plainText: string;
+  plainLower: string;
+}
+
+export interface GuideSearchResult {
+  slug: string;
+  href: string;
+  title: string;
+  sectionTitle: string;
+  description: string;
+  snippet: string;
+  score: number;
+}
+
+export interface GuideIndex {
+  config: GuideConfig;
+  pagesBySlug: Record<string, GuidePage>;
+  /** Ordered list of visible pages following toctree hierarchy (home first, then section index -> children) */
+  orderedSlugs: string[];
+  navGroups: NavGroup[];
+  searchDocs: SearchDocument[];
+  totalPages: number;
+  totalSections: number;
+  sourceRepo: string;
+  sourceBranch: string;
+  sourceCommit: string | null;
+  loadedAt: string;
+}

@@ -1,0 +1,36 @@
+{
+  "name": "denizenm-guide",
+  "version": "1.0.0",
+  "description": "DenizenM Beginner's & Server Guide documentation site (Next.js)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 8099",
+    "prebuild": "npm run sync-guides",
+    "build": "next build",
+    "start": "next start -p 8099",
+    "sync-guides": "npx tsx scripts/sync-guides.ts",
+    "test": "npx tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "js-yaml": "^5.5.1",
+    "lucide-react": "^1.89.0",
+    "markdown-it": "^14.1.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/js-yaml": "^4.0.9",
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

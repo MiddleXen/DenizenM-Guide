@@ -1,0 +1,160 @@
+import type { GuideIndex, GuideSearchResult, SearchDocument } from './guide-types';
+import { fixKeyboardLayout, hasCyrillic } from './keyboard-layout';
+
+export interface SearchResponse {
+  query: string;
+  effectiveQuery: string;
+  layoutCorrected: boolean;
+  total: number;
+  results: GuideSearchResult[];
+}
+
+function buildSnippet(doc: SearchDocument, terms: string[]): string {
+  const text = doc.plainText || doc.description || '';
+  if (!text) return doc.description || '';
+  const lower = doc.plainLower || text.toLowerCase();
+
+  let bestPos = -1;
+  for (const term of terms) {
+    const pos = lower.indexOf(term);
+    if (pos !== -1 && (bestPos === -1 || pos < bestPos)) {
+      bestPos = pos;
+    }
+  }
+
+  if (bestPos === -1) {
+    return text.length > 180 ? text.slice(0, 180).trimEnd() + '...' : text;
+  }
+
+  const start = Math.max(0, bestPos - 65);
+  const end = Math.min(text.length, bestPos + 135);
+  let slice = text.slice(start, end).trim();
+  if (start > 0) {
+    const firstSpace = slice.indexOf(' ');
+    if (firstSpace > 0 && firstSpace < 20) slice = slice.slice(firstSpace + 1);
+    slice = '...' + slice;
+  }
+  if (end < text.length) {
+    const lastSpace = slice.lastIndexOf(' ');
+    if (lastSpace > slice.length - 20) slice = slice.slice(0, lastSpace);
+    slice = slice + '...';
+  }
+  return slice;
+}
+
+function runSearchPass(docs: SearchDocument[], query: string, limit: number): GuideSearchResult[] {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return [];
+
+  const terms = normalized.split(/\s+/).filter((t) => t.length > 0).slice(0, 8);
+  if (terms.length === 0) return [];
+
+  const scored: GuideSearchResult[] = [];
+
+  for (const doc of docs) {
+    let score = 0;
+    let matchedAll = true;
+
+    // Exact phrase boosts
+    if (doc.titleLower === normalized) score += 160;
+    else if (doc.titleLower.startsWith(normalized)) score += 110;
+    else if (doc.titleLower.includes(normalized)) score += 75;
+
+    if (doc.headingsLower.includes(normalized)) score += 45;
+    if (doc.sectionLower.includes(normalized)) score += 25;
+    if (doc.plainLower.includes(normalized)) score += 20;
+
+    for (const term of terms) {
+      let termScore = 0;
+      if (doc.titleLower.includes(term)) termScore += 42;
+      if (doc.headingsLower.includes(term)) termScore += 24;
+      if (doc.sectionLower.includes(term)) termScore += 14;
+      if (doc.plainLower.includes(term)) {
+        // Count a few occurrences for relevance without runaway bias on long pages
+        let idx = 0;
+        let hits = 0;
+        while (hits < 5) {
+          const found = doc.plainLower.indexOf(term, idx);
+          if (found === -1) break;
+          hits++;
+          idx = found + term.length;
+        }
+        termScore += 6 + hits * 2;
+      }
+
+      if (termScore === 0) {
+        matchedAll = false;
+        break;
+      }
+      score += termScore;
+    }
+
+    if (!matchedAll || score === 0) continue;
+
+    scored.push({
+      slug: doc.slug,
+      href: doc.href,
+      title: doc.title,
+      sectionTitle: doc.sectionTitle,
+      description: doc.description,
+      snippet: buildSnippet(doc, terms),
+      score,
+    });
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+  return scored.slice(0, limit);
+}
+
+/**
+ * Full-text guide search across titles, headings, sections, and content.
+ * Supports Russian and English natively; if a Cyrillic query has 0 direct hits,
+ * falls back to Russian->Latin keyboard layout conversion (e.g., "адфпы" -> "flags").
+ */
+export function searchGuides(index: GuideIndex, rawQuery: string, limit = 25): SearchResponse {
+  const query = rawQuery.trim().slice(0, 160);
+  const clampedLimit = Math.min(Math.max(1, limit), 60);
+
+  if (!query) {
+    return {
+      query: '',
+      effectiveQuery: '',
+      layoutCorrected: false,
+      total: 0,
+      results: [],
+    };
+  }
+
+  const direct = runSearchPass(index.searchDocs, query, clampedLimit);
+  if (direct.length > 0 || !hasCyrillic(query)) {
+    return {
+      query,
+      effectiveQuery: query,
+      layoutCorrected: false,
+      total: direct.length,
+      results: direct,
+    };
+  }
+
+  const flipped = fixKeyboardLayout(query);
+  if (flipped !== query) {
+    const fallback = runSearchPass(index.searchDocs, flipped, clampedLimit);
+    if (fallback.length > 0) {
+      return {
+        query,
+        effectiveQuery: flipped,
+        layoutCorrected: true,
+        total: fallback.length,
+        results: fallback,
+      };
+    }
+  }
+
+  return {
+    query,
+    effectiveQuery: query,
+    layoutCorrected: false,
+    total: 0,
+    results: [],
+  };
+}
