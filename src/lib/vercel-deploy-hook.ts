@@ -90,7 +90,7 @@ async function ensurePersistedStateLoaded(): Promise<void> {
   if (!st.stateLoadPromise) {
     st.stateLoadPromise = (async () => {
       try {
-        const raw = await fsp.readFile(getHookStateFile(), 'utf8');
+        const raw = await fsp.readFile(/*turbopackIgnore: true*/ getHookStateFile(), 'utf8');
         const parsed = JSON.parse(raw) as Partial<PersistedHookState>;
         if (typeof parsed.lastDeployAt === 'number' && Number.isFinite(parsed.lastDeployAt) && parsed.lastDeployAt > 0) {
           st.lastDeployAt = parsed.lastDeployAt;
