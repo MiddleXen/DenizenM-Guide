@@ -7,6 +7,11 @@ import {
   readGuideSourceConfig,
   reloadGuideIndex,
 } from '@/lib/guide-store';
+import {
+  buildSourceStateKey,
+  getConfiguredVercelDeployHook,
+  triggerVercelDeployHook,
+} from '@/lib/vercel-deploy-hook';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,7 +107,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, message: 'pong' }, { headers: NO_STORE_HEADERS });
   }
 
-  // If GitHub sent a push event for an unrelated branch (e.g. draft-wip), skip needlessly reloading main
+  const source = readGuideSourceConfig();
   if (ghEvent === 'push') {
     try {
       if (rawBody === null) {
@@ -110,7 +115,7 @@ export async function POST(req: NextRequest) {
       }
       if (rawBody.byteLength > 0) {
         const parsed = JSON.parse(rawBody.toString('utf8')) as { ref?: unknown };
-        const expectedRef = `refs/heads/${readGuideSourceConfig().branch}`;
+        const expectedRef = `refs/heads/${source.branch}`;
         if (typeof parsed.ref === 'string' && parsed.ref && parsed.ref !== expectedRef) {
           return NextResponse.json(
             {
@@ -127,10 +132,42 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  if (process.env.VERCEL) {
+    const hookResult = await triggerVercelDeployHook('', {
+      respectSameStateCooldown: false,
+      respectAnyDeployCooldown: false,
+    });
+    if (!hookResult.configured || (!hookResult.ok && hookResult.error?.includes('HTTPS'))) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'On Vercel this webhook redeploys the site, but VERCEL_DEPLOY_HOOK is not configured as an HTTPS URL.',
+        },
+        { status: 501, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!hookResult.ok) {
+      return NextResponse.json(
+        { success: false, error: 'Failed to trigger the Vercel deploy hook.' },
+        { status: 502, headers: NO_STORE_HEADERS }
+      );
+    }
+    return NextResponse.json(
+      {
+        success: true,
+        mode: 'redeploy',
+        message: 'Vercel redeploy triggered.',
+        timestamp: new Date().toISOString(),
+      },
+      { headers: NO_STORE_HEADERS }
+    );
+  }
+
   if (isReloadInFlight() || Date.now() - getLastReloadAt() < RELOAD_COOLDOWN_MS) {
     return NextResponse.json(
       {
         success: true,
+        mode: 'reload',
         cooldown: true,
         message: isReloadInFlight()
           ? 'A guide reload is already in progress.'
@@ -145,19 +182,31 @@ export async function POST(req: NextRequest) {
     const updated = await reloadGuideIndex();
     try {
       revalidatePath('/', 'layout');
+      revalidatePath('/ru', 'layout');
       revalidatePath('/sitemap.xml');
     } catch {
       // safe in dev/standalone contexts
     }
 
+    const hookCfg = getConfiguredVercelDeployHook();
+    const vercelDeploy = hookCfg.configured
+      ? await triggerVercelDeployHook(buildSourceStateKey(source.repo, updated.sourceCommit || updated.loadedAt), {
+          respectSameStateCooldown: false,
+          respectAnyDeployCooldown: true,
+        })
+      : null;
+
     return NextResponse.json(
       {
         success: true,
+        mode: 'reload',
         message: 'DenizenM Guide content reloaded and revalidated successfully.',
         timestamp: new Date().toISOString(),
         commit: updated.sourceCommit,
         totalPages: updated.totalPages,
         totalSections: updated.totalSections,
+        vercelDeployTriggered: Boolean(vercelDeploy?.triggered),
+        ...(vercelDeploy ? { vercelDeploy } : {}),
       },
       { headers: NO_STORE_HEADERS }
     );

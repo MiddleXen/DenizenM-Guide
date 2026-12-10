@@ -1,5 +1,5 @@
 import { loadGuideIndexFromDir } from '../src/lib/guide-loader';
-import { getContentDir, readGuideSourceConfig, syncGuideContent } from '../src/lib/guide-store';
+import { getAssetsDir, getContentDir, readGuideSourceConfig, syncGuideContent } from '../src/lib/guide-store';
 
 async function main() {
   const source = readGuideSourceConfig();
@@ -10,9 +10,11 @@ async function main() {
     repo: source.repo,
     branch: source.branch,
     commit: res.commit,
+    assetsDir: getAssetsDir(),
   });
+  const ruCount = index.byLocale.ru.totalPages;
   console.log(
-    `[sync-guides] Done: ${index.totalPages} pages across ${index.totalSections} sections, ` +
+    `[sync-guides] Done: ${index.totalPages} EN pages${ruCount > 0 ? ` + ${ruCount} RU pages` : ''} across ${index.totalSections} sections, ` +
       `${res.assetFiles} image assets (commit=${res.commit ? res.commit.slice(0, 7) : 'local'}).`
   );
 }

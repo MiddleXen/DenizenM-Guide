@@ -9,6 +9,12 @@ import {
   readGuideSourceConfig,
   reloadGuideIndex,
 } from '@/lib/guide-store';
+import {
+  buildSourceStateKey,
+  getConfiguredVercelDeployHook,
+  retryPendingVercelDeploy,
+  triggerVercelDeployHook,
+} from '@/lib/vercel-deploy-hook';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +43,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Invalid token.' }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
+  const isVercel = Boolean(process.env.VERCEL);
+  const mode = isVercel ? 'redeploy' : 'reload';
   const source = readGuideSourceConfig();
   const current = await getGuideIndex();
   const deployedSha = current.sourceCommit;
@@ -49,8 +57,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         ok: false,
+        mode,
         upToDate: false,
         reloaded: false,
+        deployTriggered: false,
         repo: source.repo,
         branch: source.branch,
         deployed: deployedSha,
@@ -60,12 +70,39 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const stateKey = buildSourceStateKey(source.repo, latestSha);
+
   if (deployedSha && latestSha === deployedSha) {
+    if (!isVercel) {
+      const pendingHook = await retryPendingVercelDeploy(stateKey);
+      if (pendingHook) {
+        return NextResponse.json(
+          {
+            ok: true,
+            mode,
+            upToDate: true,
+            reloaded: false,
+            deployTriggered: pendingHook.triggered,
+            vercelDeploy: pendingHook,
+            repo: source.repo,
+            branch: source.branch,
+            deployed: deployedSha,
+            latest: latestSha,
+            totalPages: current.totalPages,
+            loadedAt: current.loadedAt,
+            ...(pendingHook.triggered ? { message: 'VDS is up to date; triggered pending Vercel redeploy.' } : {}),
+          },
+          { headers: NO_STORE_HEADERS }
+        );
+      }
+    }
     return NextResponse.json(
       {
         ok: true,
+        mode,
         upToDate: true,
         reloaded: false,
+        deployTriggered: false,
         repo: source.repo,
         branch: source.branch,
         deployed: deployedSha,
@@ -77,12 +114,70 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  // On Vercel, filesystem is read-only: trigger VERCEL_DEPLOY_HOOK instead of in-place reload
+  if (isVercel) {
+    const hookResult = await triggerVercelDeployHook(stateKey);
+    if (!hookResult.configured || (!hookResult.ok && hookResult.error?.includes('HTTPS'))) {
+      return NextResponse.json(
+        {
+          ok: false,
+          mode,
+          upToDate: false,
+          reloaded: false,
+          deployTriggered: false,
+          repo: source.repo,
+          branch: source.branch,
+          deployed: deployedSha,
+          latest: latestSha,
+          error: 'VERCEL_DEPLOY_HOOK is not configured as an HTTPS URL.',
+        },
+        { status: 501, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!hookResult.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          mode,
+          upToDate: false,
+          reloaded: false,
+          deployTriggered: false,
+          repo: source.repo,
+          branch: source.branch,
+          deployed: deployedSha,
+          latest: latestSha,
+          error: 'Failed to trigger the Vercel deploy hook.',
+        },
+        { status: 502, headers: NO_STORE_HEADERS }
+      );
+    }
+    return NextResponse.json(
+      {
+        ok: true,
+        mode,
+        upToDate: false,
+        reloaded: false,
+        deployTriggered: hookResult.triggered,
+        repo: source.repo,
+        branch: source.branch,
+        deployed: deployedSha,
+        latest: latestSha,
+        message: hookResult.triggered
+          ? `New commits in ${source.repo}; Vercel redeploy started.`
+          : 'A redeploy for this change was already triggered; waiting for cooldown.',
+      },
+      { headers: NO_STORE_HEADERS }
+    );
+  }
+
   if (isReloadInFlight() || Date.now() - getLastReloadAt() < CHECK_RELOAD_COOLDOWN_MS) {
     return NextResponse.json(
       {
         ok: true,
+        mode,
         upToDate: false,
         reloaded: false,
+        deployTriggered: false,
         cooldown: true,
         repo: source.repo,
         branch: source.branch,
@@ -100,16 +195,28 @@ export async function GET(req: NextRequest) {
     const updated = await reloadGuideIndex();
     try {
       revalidatePath('/', 'layout');
+      revalidatePath('/ru', 'layout');
       revalidatePath('/sitemap.xml');
     } catch {
       // safe in dev/standalone contexts
     }
 
+    const synced = updated.sourceCommit === latestSha;
+    const hookCfg = getConfiguredVercelDeployHook();
+    const vercelDeploy = hookCfg.configured
+      ? synced
+        ? await triggerVercelDeployHook(buildSourceStateKey(source.repo, updated.sourceCommit))
+        : { ok: true, configured: true, triggered: false, skippedReason: 'archive-lagging' as const }
+      : null;
+
     return NextResponse.json(
       {
         ok: true,
-        upToDate: updated.sourceCommit === latestSha,
+        mode,
+        upToDate: synced,
         reloaded: true,
+        deployTriggered: Boolean(vercelDeploy?.triggered),
+        ...(vercelDeploy ? { vercelDeploy } : {}),
         repo: source.repo,
         branch: source.branch,
         previous: deployedSha,
@@ -127,8 +234,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         ok: false,
+        mode,
         upToDate: false,
         reloaded: false,
+        deployTriggered: false,
         repo: source.repo,
         branch: source.branch,
         deployed: deployedSha,

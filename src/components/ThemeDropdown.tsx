@@ -2,19 +2,27 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Palette } from 'lucide-react';
+import { getUiStrings, type GuideLocale } from '@/lib/i18n';
 import { useTheme, type Theme } from './ThemeProvider';
 
-const THEMES: Array<{ id: Theme; label: string; dotClass: string; dividerBefore?: boolean }> = [
-  { id: 'black', label: 'Pitch Black', dotClass: 'theme-dot-black' },
-  { id: 'dark', label: 'Emerald', dotClass: 'theme-dot-emerald' },
-  { id: 'graphite', label: 'Graphite', dotClass: 'theme-dot-graphite' },
-  { id: 'light', label: 'Light', dotClass: 'theme-dot-light', dividerBefore: true },
-];
-
-export function ThemeDropdown({ compact = false }: { compact?: boolean }) {
+export function ThemeDropdown({
+  compact = false,
+  locale = 'en',
+}: {
+  compact?: boolean;
+  locale?: GuideLocale;
+}) {
   const { theme, setTheme } = useTheme();
+  const ui = getUiStrings(locale);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const themes: Array<{ id: Theme; label: string; dotClass: string; dividerBefore?: boolean }> = [
+    { id: 'black', label: ui.themeBlack, dotClass: 'theme-dot-black' },
+    { id: 'dark', label: ui.themeDark, dotClass: 'theme-dot-emerald' },
+    { id: 'graphite', label: ui.themeGraphite, dotClass: 'theme-dot-graphite' },
+    { id: 'light', label: ui.themeLight, dotClass: 'theme-dot-light', dividerBefore: true },
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -39,12 +47,12 @@ export function ThemeDropdown({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Select theme"
+        aria-label={ui.selectTheme}
         aria-expanded={open}
         aria-haspopup="menu"
-        title="Theme"
+        title={ui.themeLabel}
         className={`inline-flex items-center gap-1.5 rounded-lg text-xs font-medium leading-none cursor-pointer border transition-colors ${
-          compact ? 'p-1.5 sm:px-2.5 sm:py-1.5' : 'px-2.5 py-1.5'
+          compact ? 'h-9 px-2.5 sm:h-auto sm:py-1.5' : 'px-2.5 py-1.5'
         } ${
           open
             ? 'bg-[var(--accent-soft)] text-[var(--text-page)] border-[var(--accent-border)]'
@@ -52,7 +60,7 @@ export function ThemeDropdown({ compact = false }: { compact?: boolean }) {
         }`}
       >
         <Palette className="w-3.5 h-3.5" />
-        <span className={compact ? 'hidden sm:inline' : ''}>Theme</span>
+        <span className={compact ? 'hidden sm:inline' : ''}>{ui.themeLabel}</span>
         <ChevronDown
           className={`w-3 h-3 opacity-60 transition-transform duration-150 ${
             compact ? 'hidden sm:inline' : ''
@@ -66,9 +74,9 @@ export function ThemeDropdown({ compact = false }: { compact?: boolean }) {
           className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border)] shadow-xl py-1.5 z-50 animate-fade-in"
         >
           <div className="px-3 py-1 text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-            Select Theme
+            {ui.selectTheme}
           </div>
-          {THEMES.map((item) => (
+          {themes.map((item) => (
             <React.Fragment key={item.id}>
               {item.dividerBefore && <div className="my-1 border-t border-[var(--row-border)]" />}
               <button

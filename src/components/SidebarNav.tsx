@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ChevronRight, Plus, Minus } from 'lucide-react';
 import type { NavGroup } from '@/lib/guide-types';
 
@@ -35,15 +35,32 @@ function sectionContainsPath(section: NavGroup['sections'][number], currentPath:
 }
 
 export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
+  const router = useRouter();
   const pathname = usePathname();
-  const currentPath = normalizePath(pathname || '/');
+  const committedPath = normalizePath(pathname || '/');
+  const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
+  const activePath = optimisticPath ?? committedPath;
+  const prefetchedRef = useRef<Set<string>>(new Set());
 
-  // Track explicitly expanded/collapsed sections; active section auto-expands on route change
+  const prefetchHref = useCallback(
+    (href: string) => {
+      if (!href || prefetchedRef.current.has(href)) return;
+      prefetchedRef.current.add(href);
+      router.prefetch(href);
+    },
+    [router]
+  );
+
+  // Clear optimistic override once route transition finishes
+  useEffect(() => {
+    setOptimisticPath(null);
+  }, [committedPath]);
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const g of navGroups) {
       for (const sec of g.sections) {
-        if (sectionContainsPath(sec, currentPath)) {
+        if (sectionContainsPath(sec, committedPath)) {
           init[sec.slug] = true;
         }
       }
@@ -54,16 +71,40 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
   useEffect(() => {
     for (const g of navGroups) {
       for (const sec of g.sections) {
-        if (sectionContainsPath(sec, currentPath)) {
+        if (sectionContainsPath(sec, committedPath)) {
           setExpanded((prev) => (prev[sec.slug] ? prev : { ...prev, [sec.slug]: true }));
         }
       }
     }
-  }, [currentPath, navGroups]);
+  }, [committedPath, navGroups]);
 
-  const toggleSection = (slug: string) => {
+  const toggleSection = useCallback((slug: string) => {
     setExpanded((prev) => ({ ...prev, [slug]: !prev[slug] }));
-  };
+  }, []);
+
+  const handleSectionLinkClick = useCallback(
+    (slug: string, href: string) => {
+      // Immediately expand section & highlight on frame 0 without waiting for network navigation
+      setExpanded((prev) => (prev[slug] ? prev : { ...prev, [slug]: true }));
+      const target = normalizePath(href);
+      if (target !== committedPath) {
+        setOptimisticPath(target);
+      }
+      onNavigate?.();
+    },
+    [committedPath, onNavigate]
+  );
+
+  const handleItemClick = useCallback(
+    (href: string) => {
+      const target = normalizePath(href);
+      if (target !== committedPath) {
+        setOptimisticPath(target);
+      }
+      onNavigate?.();
+    },
+    [committedPath, onNavigate]
+  );
 
   return (
     <nav aria-label="Guide navigation" className="px-2.5 py-3 space-y-4 select-none">
@@ -76,15 +117,15 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
           <ul className="space-y-0.5">
             {group.sections.map((section) => {
               const secPath = section.href ? normalizePath(section.href) : '';
-              const isSectionExact = Boolean(secPath && currentPath === secPath);
-              const isInsideSection = sectionContainsPath(section, currentPath);
+              const isSectionExact = Boolean(secPath && activePath === secPath);
+              const isInsideSection = sectionContainsPath(section, activePath);
               const isOpen = Boolean(expanded[section.slug]);
               const hasChildren = section.items.length > 0;
 
               return (
                 <li key={section.slug}>
                   <div
-                    className={`flex items-center rounded-lg border transition-colors ${
+                    className={`flex items-center rounded-lg border ${
                       isSectionExact
                         ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-primary)]'
                         : isInsideSection
@@ -115,7 +156,10 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                     {section.href ? (
                       <Link
                         href={section.href}
-                        onClick={onNavigate}
+                        prefetch={false}
+                        onMouseEnter={() => prefetchHref(section.href)}
+                        onFocus={() => prefetchHref(section.href)}
+                        onClick={() => handleSectionLinkClick(section.slug, section.href)}
                         className={`flex-1 min-w-0 pr-2.5 py-1.5 text-[13px] leading-snug no-underline hover:no-underline truncate ${
                           isSectionExact
                             ? 'font-semibold text-[var(--accent-primary)]'
@@ -142,13 +186,16 @@ export function SidebarNav({ navGroups, onNavigate }: SidebarNavProps) {
                   {hasChildren && isOpen && (
                     <ul className="mt-1 ml-3.5 pl-2.5 border-l border-[var(--table-border)] space-y-0.5">
                       {section.items.map((item) => {
-                        const isActive = currentPath === normalizePath(item.href);
+                        const isActive = activePath === normalizePath(item.href);
                         return (
                           <li key={item.slug}>
                             <Link
                               href={item.href}
-                              onClick={onNavigate}
-                              className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug border transition-colors no-underline hover:no-underline ${
+                              prefetch={false}
+                              onMouseEnter={() => prefetchHref(item.href)}
+                              onFocus={() => prefetchHref(item.href)}
+                              onClick={() => handleItemClick(item.href)}
+                              className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug border no-underline hover:no-underline ${
                                 isActive
                                   ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-primary)] font-semibold'
                                   : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-page)] hover:bg-[var(--card-bg)]'

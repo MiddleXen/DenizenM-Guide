@@ -1,10 +1,19 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, Home, Menu, Search, Terminal, X } from 'lucide-react';
+import { Menu, Search, Terminal, X } from 'lucide-react';
 import type { GuideConfig, NavGroup } from '@/lib/guide-types';
+import {
+  getLocaleFromPathname,
+  getUiStrings,
+  localizeHref,
+  stripLocalePrefix,
+  type GuideLocale,
+} from '@/lib/i18n';
+import { normalizeGuideSlug } from '@/lib/util';
+import { LanguageToggle } from './LanguageToggle';
 import { SidebarNav } from './SidebarNav';
 import { SidebarSearch } from './SidebarSearch';
 import { ThemeDropdown } from './ThemeDropdown';
@@ -31,23 +40,56 @@ function GithubIcon({ className = 'w-4 h-4' }: { className?: string }) {
 
 interface GuideShellProps {
   config: GuideConfig;
-  navGroups: NavGroup[];
-  totalPages: number;
+  navGroupsByLocale: Record<GuideLocale, NavGroup[]>;
+  totalPagesByLocale: Record<GuideLocale, number>;
+  slugsByLocale: Record<GuideLocale, string[]>;
+  hasRussian: boolean;
   children: React.ReactNode;
 }
 
-export function GuideShell({ config, navGroups, totalPages, children }: GuideShellProps) {
-  const pathname = usePathname();
+export function GuideShell({
+  config,
+  navGroupsByLocale,
+  totalPagesByLocale,
+  slugsByLocale,
+  hasRussian,
+  children,
+}: GuideShellProps) {
+  const pathname = usePathname() || '/';
+  const locale: GuideLocale = hasRussian ? getLocaleFromPathname(pathname) : 'en';
+  const ui = getUiStrings(locale);
+  const navGroups = navGroupsByLocale[locale]?.length ? navGroupsByLocale[locale] : navGroupsByLocale.en;
+  const totalPages = totalPagesByLocale[locale] || totalPagesByLocale.en;
+  const homeHref = localizeHref('/', locale);
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const desktopSearchRef = useRef<HTMLInputElement>(null);
   const mobileSearchRef = useRef<HTMLInputElement>(null);
 
-  // Close mobile sidebar on route change
+  const enSlugSet = useMemo(() => new Set(slugsByLocale.en), [slugsByLocale.en]);
+  const ruSlugSet = useMemo(() => new Set(slugsByLocale.ru), [slugsByLocale.ru]);
+
+  const { enHref, ruHref } = useMemo(() => {
+    const { restPath } = stripLocalePrefix(pathname);
+    if (restPath === '/search' || restPath === '/search.html') {
+      return { enHref: '/search', ruHref: '/ru/search' };
+    }
+    const logicalSlug = normalizeGuideSlug(restPath);
+    const targetEn = enSlugSet.has(logicalSlug) ? restPath : '/';
+    const targetRu = ruSlugSet.has(logicalSlug) ? localizeHref(restPath, 'ru') : '/ru';
+    return { enHref: targetEn, ruHref: targetRu };
+  }, [pathname, enSlugSet, ruSlugSet]);
+
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  // Global Ctrl+K / Cmd+K focuses the left sidebar search box (matching guide.denizenscript.com + Meta UX)
+  useEffect(() => {
+    if (typeof document !== 'undefined' && document.documentElement.lang !== locale) {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'k' || e.code === 'KeyK')) {
@@ -71,18 +113,15 @@ export function GuideShell({ config, navGroups, totalPages, children }: GuideShe
 
   const renderSidebarInner = (searchRef: React.RefObject<HTMLInputElement | null>, isMobile: boolean) => (
     <div className="flex flex-col h-full bg-[var(--sidebar-bg)] border-r border-[var(--table-border)]">
-      {/* Top sidebar block: exact placement of wy-side-nav-search (Brand Home link + Search input) */}
+      {/* Top sidebar block: clean brand typography (no house icon) + Search input */}
       <div className="p-3.5 border-b border-[var(--table-border)] bg-[var(--card-bg)]/60 space-y-3 flex-shrink-0">
         <div className="flex items-center justify-between gap-2">
           <Link
-            href="/"
+            href={homeHref}
             onClick={() => isMobile && setMobileOpen(false)}
-            className="flex items-center gap-2 no-underline hover:no-underline group min-w-0"
+            className="flex items-center no-underline hover:no-underline group min-w-0"
           >
-            <span className="w-7 h-7 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-primary)] inline-flex items-center justify-center flex-shrink-0">
-              <Home className="w-3.5 h-3.5" />
-            </span>
-            <span className="font-display font-bold text-[15px] tracking-tight text-[var(--text-page)] truncate flex items-center gap-1.5">
+            <span className="font-display font-bold text-base tracking-tight text-[var(--text-page)] truncate flex items-center gap-1.5 select-none">
               <span>{config.brandPrefix}</span>
               <span className="text-[var(--accent-primary)]">{config.brandAccent}</span>
             </span>
@@ -100,15 +139,22 @@ export function GuideShell({ config, navGroups, totalPages, children }: GuideShe
           )}
         </div>
 
-        <SidebarSearch inputRef={searchRef} onNavigate={() => isMobile && setMobileOpen(false)} />
+        <SidebarSearch
+          locale={locale}
+          inputRef={searchRef}
+          onNavigate={() => isMobile && setMobileOpen(false)}
+        />
       </div>
 
-      {/* Scrollable Navigation Tree (exact placement of wy-menu-vertical) */}
+      {/* Scrollable Navigation Tree */}
       <div className="flex-1 overflow-y-auto overscroll-contain guide-sidebar-scroll">
-        <SidebarNav navGroups={navGroups} onNavigate={() => isMobile && setMobileOpen(false)} />
+        <SidebarNav
+          navGroups={navGroups}
+          onNavigate={() => isMobile && setMobileOpen(false)}
+        />
       </div>
 
-      {/* Bottom quick utility links matching DenizenM-Meta ecosystem */}
+      {/* Bottom quick utility links */}
       <div className="px-3.5 py-2.5 border-t border-[var(--table-border)] bg-[var(--card-bg)]/50 flex items-center justify-between gap-2 flex-shrink-0">
         <a
           href={config.metaUrl}
@@ -117,7 +163,7 @@ export function GuideShell({ config, navGroups, totalPages, children }: GuideShe
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--code-bg)] border border-[var(--table-border)] text-[var(--text-page)] hover:border-[var(--accent-border)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
         >
           <Terminal className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-          <span>Meta Docs</span>
+          <span>{ui.metaDocsShort}</span>
         </a>
 
         <div className="flex items-center gap-1">
@@ -135,17 +181,17 @@ export function GuideShell({ config, navGroups, totalPages, children }: GuideShe
             href={githubUrl}
             target="_blank"
             rel="noopener noreferrer"
-            title="Guide Markdown Repository on GitHub"
-            aria-label="Guide Markdown Repository on GitHub"
+            title="GitHub"
+            aria-label="GitHub"
             className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-page)] hover:bg-[var(--accent-soft)] transition-colors"
           >
             <GithubIcon className="w-4 h-4" />
           </a>
           <span
             className="ml-0.5 text-[10px] font-mono text-[var(--text-muted)] px-1.5 py-0.5 rounded bg-[var(--code-bg)] border border-[var(--row-border)]"
-            title={`${totalPages} guide pages indexed`}
+            title={ui.pagesIndexedTitle(totalPages)}
           >
-            {totalPages}p
+            {ui.pagesBadge(totalPages)}
           </span>
         </div>
       </div>
@@ -154,12 +200,12 @@ export function GuideShell({ config, navGroups, totalPages, children }: GuideShe
 
   return (
     <div className="min-h-screen flex flex-col lg:block">
-      {/* Desktop Fixed Left Sidebar (exact wy-nav-side layout) */}
+      {/* Desktop Fixed Left Sidebar */}
       <aside className="hidden lg:block fixed inset-y-0 left-0 w-[292px] z-40">
         {renderSidebarInner(desktopSearchRef, false)}
       </aside>
 
-      {/* Mobile Top Bar (exact wy-nav-top layout: Hamburger left, Title center, Search & Theme right) */}
+      {/* Mobile Top Bar */}
       <header className="lg:hidden sticky top-0 z-40 h-14 px-3 bg-[var(--header-bg)] backdrop-blur-md border-b border-[var(--table-border)] flex items-center justify-between gap-2">
         <button
           type="button"
@@ -172,27 +218,27 @@ export function GuideShell({ config, navGroups, totalPages, children }: GuideShe
         </button>
 
         <Link
-          href="/"
-          className="font-display font-bold text-[15px] tracking-tight text-[var(--text-page)] flex items-center gap-1.5 no-underline hover:no-underline truncate"
+          href={homeHref}
+          className="font-display font-bold text-[15px] tracking-tight text-[var(--text-page)] flex items-center gap-1.5 no-underline hover:no-underline truncate select-none"
         >
-          <BookOpen className="w-4 h-4 text-[var(--accent-primary)] flex-shrink-0" />
           <span>{config.brandPrefix}</span>
           <span className="text-[var(--accent-primary)]">{config.brandAccent}</span>
         </Link>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">
+          {hasRussian && <LanguageToggle locale={locale} enHref={enHref} ruHref={ruHref} compact />}
           <button
             type="button"
             onClick={() => {
               setMobileOpen(true);
               window.setTimeout(() => mobileSearchRef.current?.focus(), 60);
             }}
-            aria-label="Search docs"
+            aria-label={ui.searchAriaLabel}
             className="w-9 h-9 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--text-page)] inline-flex items-center justify-center cursor-pointer"
           >
             <Search className="w-4 h-4" />
           </button>
-          <ThemeDropdown compact />
+          <ThemeDropdown compact locale={locale} />
         </div>
       </header>
 
@@ -210,7 +256,7 @@ export function GuideShell({ config, navGroups, totalPages, children }: GuideShe
         </div>
       )}
 
-      {/* Main Content Area (exact wy-nav-content-wrap offset) */}
+      {/* Main Content Area */}
       <div className="flex-1 lg:pl-[292px] min-w-0 flex flex-col min-h-screen">{children}</div>
     </div>
   );

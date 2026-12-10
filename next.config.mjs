@@ -36,6 +36,12 @@ const nextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
         ],
       },
+      {
+        source: '/guide-assets/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800' },
+        ],
+      },
     ];
   },
   turbopack: {
@@ -44,7 +50,7 @@ const nextConfig = {
   outputFileTracingRoot: projectRoot,
   serverExternalPackages: ['adm-zip'],
   outputFileTracingIncludes: {
-    '/**': ['./cache/content/**'],
+    '/**': ['./cache/content/**', './cache/sync-state.json', './guide-source.json'],
   },
   cacheMaxMemorySize: 16 * 1024 * 1024,
   compiler: {
@@ -60,6 +66,8 @@ const nextConfig = {
       beforeFiles: [
         { source: '/index.html', destination: '/' },
         { source: '/search.html', destination: '/search' },
+        { source: '/ru/index.html', destination: '/ru' },
+        { source: '/ru/search.html', destination: '/ru/search' },
         { source: '/Webhook/Reload', destination: '/webhook/reload' },
         { source: '/Webhook/Reload/', destination: '/webhook/reload' },
       ],

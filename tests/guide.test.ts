@@ -5,11 +5,13 @@ import path from 'node:path';
 import test from 'node:test';
 import { DEFAULT_GUIDE_CONFIG, loadGuideIndexFromDir } from '../src/lib/guide-loader';
 import { getAssetsDir, getContentDir } from '../src/lib/guide-store';
-import { parseMarkdownDocument, resolveMarkdownHref } from '../src/lib/markdown';
+import { getLocaleFromPathname, getUiStrings, localizeHref, stripLocalePrefix } from '../src/lib/i18n';
+import { parseMarkdownDocument, resolveMarkdownHref, resolveMarkdownImageSrc } from '../src/lib/markdown';
 import { searchGuides } from '../src/lib/search';
 import { normalizeGuideSlug, ownGet, safeResolveInside, slugToHref, slugifyHeading } from '../src/lib/util';
+import { buildSourceStateKey, isValidHttpsUrl } from '../src/lib/vercel-deploy-hook';
 
-test('parseMarkdownDocument handles frontmatter, dscript variants, callouts, and XSS safety', () => {
+test('parseMarkdownDocument handles frontmatter, dscript variants, callouts, localization, and XSS safety', () => {
   const md = `---
 title: Custom Server Guide
 description: Bosses & Economy
@@ -75,6 +77,13 @@ See [Meta Run Doc](https://meta.denizenscript.com/Docs/Commands/run).
   // Meta URL rewritten to DenizenM Meta
   assert.match(parsed.htmlWithPlaceholders, /https:\/\/denizenm-meta\.middlexen\.dev\/Docs\/Commands\/run/);
   assert.doesNotMatch(parsed.htmlWithPlaceholders, /meta\.denizenscript\.com/);
+
+  // Russian locale localizes badges, callouts, and copy labels
+  const parsedRu = parseMarkdownDocument(md, 'guides/server/custom.md', DEFAULT_GUIDE_CONFIG, { locale: 'ru' });
+  assert.match(parsedRu.htmlWithPlaceholders, /Рабочий скрипт/);
+  assert.match(parsedRu.htmlWithPlaceholders, /Плохой пример/);
+  assert.match(parsedRu.htmlWithPlaceholders, /Совет/);
+  assert.match(parsedRu.htmlWithPlaceholders, /Копировать/);
 });
 
 test('slugifyHeading handles Cyrillic, Sphinx apostrophes, punctuation, and deduplication', () => {
@@ -101,7 +110,6 @@ test('markdown parser blocks multi-tag XSS, control-char URL bypasses, duplicate
   for (const vec of xssVectors) {
     const res = parseMarkdownDocument(vec, 'guides/test/xss.md', DEFAULT_GUIDE_CONFIG);
     const html = res.htmlWithPlaceholders;
-    // Inspect every real HTML tag emitted in output (text escaped as &lt;...&gt; is literal text, not a tag)
     for (const m of html.matchAll(/<[^>]*>/g)) {
       const tag = m[0];
       assert.doesNotMatch(
@@ -127,7 +135,7 @@ test('markdown parser blocks multi-tag XSS, control-char URL bypasses, duplicate
   assert.match(sh.htmlWithPlaceholders, /<span class="script_key"> --silent<\/span>/);
 });
 
-test('resolveMarkdownHref resolves relative links, images, and rejects unsafe schemes', () => {
+test('resolveMarkdownHref and image fallback resolve EN/RU links, images, and reject unsafe schemes', () => {
   const r1 = resolveMarkdownHref('flags', 'guides/basics/if-command.md', DEFAULT_GUIDE_CONFIG);
   assert.deepEqual(r1, { href: '/guides/basics/flags', external: false });
 
@@ -142,6 +150,55 @@ test('resolveMarkdownHref resolves relative links, images, and rejects unsafe sc
 
   const r5 = resolveMarkdownHref('../../../etc/passwd', 'guides/basics/flags.md', DEFAULT_GUIDE_CONFIG);
   assert.deepEqual(r5, { href: '#', external: false });
+
+  // Russian locale links prefix /ru without double-prefixing
+  const ru1 = resolveMarkdownHref('flags', 'guides/basics/if-command.md', DEFAULT_GUIDE_CONFIG, { locale: 'ru' });
+  assert.deepEqual(ru1, { href: '/ru/guides/basics/flags', external: false });
+
+  const ru2 = resolveMarkdownHref('/ru/guides/first-steps/index', 'index.md', DEFAULT_GUIDE_CONFIG, { locale: 'ru' });
+  assert.deepEqual(ru2, { href: '/ru/guides/first-steps', external: false });
+
+  // Russian image falls back to shared asset unless localized override exists
+  const imgFallback = resolveMarkdownImageSrc('images/demo.png', 'guides/first-steps/task-script.md', {
+    locale: 'ru',
+    assetExists: () => false,
+  });
+  assert.equal(imgFallback, '/guide-assets/guides/first-steps/images/demo.png');
+
+  const imgLocalized = resolveMarkdownImageSrc('images/demo.png', 'guides/first-steps/task-script.md', {
+    locale: 'ru',
+    assetExists: (rel) => rel === 'ru/guides/first-steps/images/demo.png',
+  });
+  assert.equal(imgLocalized, '/guide-assets/ru/guides/first-steps/images/demo.png');
+});
+
+test('i18n and vercel deploy hook helpers handle edge cases cleanly', () => {
+  assert.equal(getLocaleFromPathname('/'), 'en');
+  assert.equal(getLocaleFromPathname('/guides/basics'), 'en');
+  assert.equal(getLocaleFromPathname('/ru'), 'ru');
+  assert.equal(getLocaleFromPathname('/ru/guides/basics'), 'ru');
+  assert.equal(getLocaleFromPathname('/rules'), 'en');
+
+  assert.deepEqual(stripLocalePrefix('/ru'), { locale: 'ru', restPath: '/' });
+  assert.deepEqual(stripLocalePrefix('/ru/guides/basics/flags'), { locale: 'ru', restPath: '/guides/basics/flags' });
+  assert.deepEqual(stripLocalePrefix('/guides/basics/flags'), { locale: 'en', restPath: '/guides/basics/flags' });
+
+  assert.equal(localizeHref('/', 'ru'), '/ru');
+  assert.equal(localizeHref('/guides/basics', 'ru'), '/ru/guides/basics');
+  assert.equal(localizeHref('/ru/guides/basics', 'ru'), '/ru/guides/basics');
+  assert.equal(localizeHref('/guides/basics', 'en'), '/guides/basics');
+
+  const ruUi = getUiStrings('ru');
+  assert.equal(ruUi.foundMatches(1), 'страница');
+  assert.equal(ruUi.foundMatches(2), 'страницы');
+  assert.equal(ruUi.foundMatches(5), 'страниц');
+  assert.equal(ruUi.foundMatches(11), 'страниц');
+  assert.equal(ruUi.foundMatches(21), 'страница');
+
+  assert.equal(isValidHttpsUrl('https://api.vercel.com/v1/integrations/deploy/abc'), true);
+  assert.equal(isValidHttpsUrl('http://api.vercel.com/v1/integrations/deploy/abc'), false);
+  assert.equal(isValidHttpsUrl('not-a-url'), false);
+  assert.equal(buildSourceStateKey('MiddleXen/DenizenM-Guide-Content', 'abcdef1234'), 'MiddleXen/DenizenM-Guide-Content@abcdef1234');
 });
 
 test('security helpers guard against path traversal and prototype pollution', () => {
@@ -156,113 +213,134 @@ test('security helpers guard against path traversal and prototype pollution', ()
   assert.equal(ownGet(rec, 'toString'), undefined);
 });
 
-test('full synced official Denizen guide corpus loads with zero broken links, assets, or prev/next gaps', () => {
+test('full synced EN + RU guide corpus loads with zero broken links, assets, or prev/next gaps', () => {
   const contentDir = getContentDir();
   const assetsDir = getAssetsDir();
   assert.ok(fs.existsSync(path.join(contentDir, 'index.md')), 'synced index.md must exist');
+  assert.ok(fs.existsSync(path.join(contentDir, 'ru', 'index.md')), 'synced ru/index.md must exist');
 
   const index = loadGuideIndexFromDir(contentDir, {
     repo: 'MiddleXen/DenizenM-Guide-Content',
     branch: 'main',
     commit: null,
+    assetsDir,
   });
 
-  assert.equal(index.totalPages, 58);
-  assert.equal(index.totalSections, 11);
-  assert.equal(index.navGroups.length, 2);
-  assert.equal(index.navGroups[0].sections.length, 7);
-  assert.equal(index.navGroups[1].sections.length, 4);
+  assert.deepEqual(index.locales, ['en', 'ru']);
 
-  // Verify Prev/Next doubly-linked reading sequence
-  const home = ownGet(index.pagesBySlug, '');
-  assert.ok(home);
-  assert.equal(home.prev, null);
-  assert.equal(home.next?.slug, 'guides/background');
+  for (const locale of ['en', 'ru'] as const) {
+    const loc = index.byLocale[locale];
+    assert.equal(loc.totalPages, 58, `${locale} totalPages must be 58`);
+    assert.equal(loc.totalSections, 11, `${locale} totalSections must be 11`);
+    assert.equal(loc.navGroups.length, 2, `${locale} navGroups must have 2 groups`);
+    assert.equal(loc.navGroups[0].sections.length, 7);
+    assert.equal(loc.navGroups[1].sections.length, 4);
 
-  for (let i = 0; i < index.orderedSlugs.length; i++) {
-    const slug = index.orderedSlugs[i];
-    const page = ownGet(index.pagesBySlug, slug);
-    assert.ok(page, `Missing page for ordered slug: ${slug}`);
+    const home = ownGet(loc.pagesBySlug, '');
+    assert.ok(home);
+    assert.equal(home.prev, null);
+    assert.equal(home.next?.slug, 'guides/background');
 
-    if (i > 0) {
-      assert.equal(page.prev?.slug, index.orderedSlugs[i - 1], `Bad prev pointer on ${slug}`);
-    } else {
-      assert.equal(page.prev, null);
-    }
-    if (i + 1 < index.orderedSlugs.length) {
-      assert.equal(page.next?.slug, index.orderedSlugs[i + 1], `Bad next pointer on ${slug}`);
-    } else {
-      assert.equal(page.next, null);
-    }
+    for (let i = 0; i < loc.orderedSlugs.length; i++) {
+      const slug = loc.orderedSlugs[i];
+      const page = ownGet(loc.pagesBySlug, slug);
+      assert.ok(page, `Missing ${locale} page for ordered slug: ${slug}`);
 
-    assert.equal(page.html.includes('<!--TOCTREE:'), false, `Unexpanded toctree on ${slug}`);
-    assert.equal(page.html.includes('<!--LOCAL_TOC-->'), false, `Unexpanded local TOC on ${slug}`);
+      if (i > 0) {
+        assert.equal(page.prev?.slug, loc.orderedSlugs[i - 1], `Bad prev pointer on ${locale}:${slug}`);
+      } else {
+        assert.equal(page.prev, null);
+      }
+      if (i + 1 < loc.orderedSlugs.length) {
+        assert.equal(page.next?.slug, loc.orderedSlugs[i + 1], `Bad next pointer on ${locale}:${slug}`);
+      } else {
+        assert.equal(page.next, null);
+      }
 
-    const pageIds: Set<string> = new Set(Array.from(page.html.matchAll(/id="([^"]+)"/g), (x) => x[1]));
+      assert.equal(page.html.includes('<!--TOCTREE:'), false, `Unexpanded toctree on ${locale}:${slug}`);
+      assert.equal(page.html.includes('<!--LOCAL_TOC-->'), false, `Unexpanded local TOC on ${locale}:${slug}`);
 
-    for (const m of page.html.matchAll(/href="([^"]+)"/g)) {
-      const href = m[1];
-      if (href.startsWith('/guide-assets/')) {
-        const rel = decodeURIComponent(href.slice('/guide-assets/'.length).split('#')[0]);
-        assert.ok(fs.existsSync(path.join(assetsDir, rel)), `Missing linked asset ${rel} on ${slug}`);
-      } else if (href.startsWith('#') && href.length > 1) {
-        const hash = decodeURIComponent(href.slice(1));
-        assert.ok(pageIds.has(hash), `Broken same-page anchor ${href} on ${slug}`);
-      } else if (href.startsWith('/') && !href.startsWith('//')) {
-        const [pathOnly, rawHash] = href.split('#');
-        const target = normalizeGuideSlug(pathOnly);
-        const targetPage = ownGet(index.pagesBySlug, target);
-        assert.ok(targetPage, `Broken internal link ${href} on ${slug}`);
-        if (rawHash) {
-          const hash = decodeURIComponent(rawHash);
-          const targetIds: Set<string> = new Set(Array.from(targetPage.html.matchAll(/id="([^"]+)"/g), (x) => x[1]));
-          assert.ok(targetIds.has(hash), `Broken cross-page anchor ${href} on ${slug}`);
+      const pageIds: Set<string> = new Set(Array.from(page.html.matchAll(/id="([^"]+)"/g), (x) => x[1]));
+
+      for (const m of page.html.matchAll(/href="([^"]+)"/g)) {
+        const href = m[1];
+        if (href.startsWith('/guide-assets/')) {
+          const rel = decodeURIComponent(href.slice('/guide-assets/'.length).split('#')[0]);
+          assert.ok(fs.existsSync(path.join(assetsDir, rel)), `Missing linked asset ${rel} on ${locale}:${slug}`);
+        } else if (href.startsWith('#') && href.length > 1) {
+          const hash = decodeURIComponent(href.slice(1));
+          assert.ok(pageIds.has(hash), `Broken same-page anchor ${href} on ${locale}:${slug}`);
+        } else if (href.startsWith('/') && !href.startsWith('//')) {
+          const [pathOnly, rawHash] = href.split('#');
+          const { locale: targetLocale, restPath } = stripLocalePrefix(pathOnly);
+          const target = normalizeGuideSlug(restPath);
+          const targetPage = ownGet(index.byLocale[targetLocale].pagesBySlug, target);
+          assert.ok(targetPage, `Broken internal link ${href} on ${locale}:${slug}`);
+          if (rawHash) {
+            const hash = decodeURIComponent(rawHash);
+            const targetIds: Set<string> = new Set(Array.from(targetPage.html.matchAll(/id="([^"]+)"/g), (x) => x[1]));
+            assert.ok(targetIds.has(hash), `Broken cross-page anchor ${href} on ${locale}:${slug}`);
+          }
         }
       }
-    }
 
-    for (const m of page.html.matchAll(/src="([^"]+)"/g)) {
-      const src = m[1];
-      if (src.startsWith('/guide-assets/')) {
-        const rel = decodeURIComponent(src.slice('/guide-assets/'.length));
-        assert.ok(fs.existsSync(path.join(assetsDir, rel)), `Missing image ${rel} on ${slug}`);
+      for (const m of page.html.matchAll(/src="([^"]+)"/g)) {
+        const src = m[1];
+        if (src.startsWith('/guide-assets/')) {
+          const rel = decodeURIComponent(src.slice('/guide-assets/'.length));
+          assert.ok(fs.existsSync(path.join(assetsDir, rel)), `Missing image ${rel} on ${locale}:${slug}`);
+        }
       }
     }
   }
 });
 
-test('searchGuides handles English, Russian-layout fallback, empty queries, and Cyrillic guides', () => {
+test('searchGuides handles English, Russian, bidirectional layout fallback, empty queries, and Cyrillic guides', () => {
   const contentDir = getContentDir();
   const index = loadGuideIndexFromDir(contentDir, {
     repo: 'MiddleXen/DenizenM-Guide-Content',
     branch: 'main',
     commit: null,
+    assetsDir: getAssetsDir(),
   });
 
   // Empty query
-  const empty = searchGuides(index, '   ');
+  const empty = searchGuides(index, '   ', 25, 'en');
   assert.equal(empty.total, 0);
   assert.deepEqual(empty.results, []);
 
   // English query
-  const taskRes = searchGuides(index, 'task script', 10);
+  const taskRes = searchGuides(index, 'task script', 10, 'en');
   assert.ok(taskRes.total > 0);
   assert.equal(taskRes.layoutCorrected, false);
   assert.equal(taskRes.results[0].slug, 'guides/first-steps/task-script');
 
-  // Russian-layout slip ("адфпы" -> "flags")
-  const slipRes = searchGuides(index, 'адфпы', 10);
+  // Russian-layout slip in EN ("адфпы" -> "flags")
+  const slipRes = searchGuides(index, 'адфпы', 10, 'en');
   assert.ok(slipRes.total > 0);
   assert.equal(slipRes.layoutCorrected, true);
   assert.equal(slipRes.effectiveQuery, 'flags');
   assert.equal(slipRes.results[0].slug, 'guides/basics/flags');
 
+  // Native Russian search against RU locale
+  const ruFlags = searchGuides(index, 'флаги', 10, 'ru');
+  assert.ok(ruFlags.total > 0);
+  assert.equal(ruFlags.layoutCorrected, false);
+  assert.equal(ruFlags.results[0].href, '/ru/guides/basics/flags');
+
+  // Latin->Russian layout slip against RU locale ("akfub" -> "флаги")
+  const ruSlipBuiltIn = searchGuides(index, 'akfub', 10, 'ru');
+  assert.ok(ruSlipBuiltIn.total > 0);
+  assert.equal(ruSlipBuiltIn.layoutCorrected, true);
+  assert.equal(ruSlipBuiltIn.effectiveQuery, 'флаги');
+  assert.equal(ruSlipBuiltIn.results[0].href, '/ru/guides/basics/flags');
+
   // Real total count must not be clamped to limit
-  const limited = searchGuides(index, 'script', 3);
+  const limited = searchGuides(index, 'script', 3, 'en');
   assert.equal(limited.results.length, 3);
   assert.ok(limited.total > 3, `Expected total > 3 for 'script', got ${limited.total}`);
 
-  // Auto-discovery + nested subsections + hidden pages + orphan pages + Cyrillic slugs & bidirectional layout fallback
+  // Auto-discovery + nested subsections + hidden pages + orphan pages + Cyrillic slugs & layout fallback
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'denizenm-guide-test-'));
   try {
     fs.mkdirSync(path.join(tmpDir, 'guides', 'server', 'economy'), { recursive: true });
@@ -300,11 +378,10 @@ test('searchGuides handles English, Russian-layout fallback, empty queries, and 
       '# Правила сервера\n\nУважайте игроков.\n'
     );
 
-    const customIndex = loadGuideIndexFromDir(tmpDir, { repo: 'test/repo', branch: 'main', commit: null });
-    assert.equal(customIndex.totalPages, 6); // home + server + боссы + economy + shops + rules (draft & hidden excluded from visible order)
+    const customIndex = loadGuideIndexFromDir(tmpDir, { repo: 'test/repo', branch: 'main', commit: null, assetsDir: tmpDir });
+    assert.equal(customIndex.totalPages, 6);
     assert.equal(ownGet(customIndex.pagesBySlug, 'guides/server/secret-draft'), undefined);
 
-    // Zero duplicate slugs across navGroups
     const seenNav = new Set<string>();
     for (const g of customIndex.navGroups) {
       for (const s of g.sections) {
@@ -319,26 +396,22 @@ test('searchGuides handles English, Russian-layout fallback, empty queries, and 
       }
     }
 
-    // Hidden page still hydrates TOC and has parent breadcrumbs for direct URL visits
     const hiddenPage = ownGet(customIndex.pagesBySlug, 'guides/server/unlisted');
     assert.ok(hiddenPage);
     assert.equal(hiddenPage.html.includes('<!--LOCAL_TOC-->'), false);
     assert.match(hiddenPage.html, /guide-local-toc/);
     assert.equal(hiddenPage.breadcrumbs.length, 3);
 
-    // Cyrillic filename produces valid percent-encoded href
     const bossPage = ownGet(customIndex.pagesBySlug, 'guides/server/боссы');
     assert.ok(bossPage);
     assert.equal(bossPage.href, slugToHref('guides/server/боссы'));
     assert.match(bossPage.href, /^\/guides\/server\/%[0-9A-F]{2}/);
 
-    // Native Russian search
     const ruRes = searchGuides(customIndex, 'боссы');
     assert.equal(ruRes.layoutCorrected, false);
     assert.equal(ruRes.total, 1);
     assert.equal(ruRes.results[0].slug, 'guides/server/боссы');
 
-    // English->Russian layout-slip fallback (",jccs" -> "боссы")
     const ruSlip = searchGuides(customIndex, ',jccs');
     assert.equal(ruSlip.layoutCorrected, true);
     assert.equal(ruSlip.effectiveQuery, 'боссы');

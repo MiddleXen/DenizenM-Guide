@@ -53,12 +53,12 @@ export const metadata: Metadata = {
     template: '%s | DenizenM Guide',
   },
   description:
-    'Step-by-step scripting & server guide for DenizenM covering setup, commands, tags, world scripts, flags, loops, NPCs, and advanced workflows.',
+    'Guide and documentation for DenizenM scripting: setup, commands, tags, world scripts, flags, loops, NPCs, and more.',
   keywords: ['DenizenM', 'Denizen', 'DenizenScript', 'Guide', 'Tutorial', 'Minecraft', 'Scripting'],
   openGraph: {
     title: 'DenizenM Guide',
     description:
-      'Step-by-step scripting & server guide for DenizenM covering setup, commands, tags, world scripts, flags, loops, NPCs, and advanced workflows.',
+      'Guide and documentation for DenizenM scripting: setup, commands, tags, world scripts, flags, loops, NPCs, and more.',
     siteName: 'DenizenM Guide',
     type: 'website',
   },
@@ -66,7 +66,7 @@ export const metadata: Metadata = {
     card: 'summary',
     title: 'DenizenM Guide',
     description:
-      'Step-by-step scripting & server guide for DenizenM covering setup, commands, tags, world scripts, flags, loops, NPCs, and advanced workflows.',
+      'Guide and documentation for DenizenM scripting: setup, commands, tags, world scripts, flags, loops, NPCs, and more.',
   },
   icons: {
     icon: [
@@ -86,6 +86,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const index = await getGuideIndex();
+  const hasRussian = index.locales.includes('ru');
 
   return (
     <html
@@ -106,8 +107,19 @@ export default async function RootLayout({
           </Suspense>
           <GuideShell
             config={index.config}
-            navGroups={index.navGroups}
-            totalPages={index.totalPages}
+            navGroupsByLocale={{
+              en: index.byLocale.en.navGroups,
+              ru: index.byLocale.ru.navGroups,
+            }}
+            totalPagesByLocale={{
+              en: index.byLocale.en.totalPages,
+              ru: index.byLocale.ru.totalPages,
+            }}
+            slugsByLocale={{
+              en: Object.keys(index.byLocale.en.pagesBySlug),
+              ru: Object.keys(index.byLocale.ru.pagesBySlug),
+            }}
+            hasRussian={hasRussian}
           >
             {children}
           </GuideShell>

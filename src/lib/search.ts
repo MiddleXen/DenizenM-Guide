@@ -1,4 +1,5 @@
 import type { GuideIndex, GuideSearchResult, SearchDocument } from './guide-types';
+import type { GuideLocale } from './i18n';
 import { fixKeyboardLayout, fixLatinToCyrillic, hasCyrillic, hasLatin } from './keyboard-layout';
 
 export interface SearchResponse {
@@ -116,9 +117,16 @@ function runSearchPass(
  * falls back to bidirectional Russian<->Latin keyboard layout conversion
  * (e.g., "адфпы" -> "flags", ",jccs" -> "боссы").
  */
-export function searchGuides(index: GuideIndex, rawQuery: string, limit = 25): SearchResponse {
+export function searchGuides(
+  index: GuideIndex,
+  rawQuery: string,
+  limit = 25,
+  locale: GuideLocale = 'en'
+): SearchResponse {
   const query = rawQuery.trim().slice(0, 160);
   const clampedLimit = Math.min(Math.max(1, limit), 60);
+  const localeDocs = index.byLocale?.[locale]?.searchDocs;
+  const docs = localeDocs && localeDocs.length > 0 ? localeDocs : index.searchDocs;
 
   if (!query) {
     return {
@@ -130,7 +138,7 @@ export function searchGuides(index: GuideIndex, rawQuery: string, limit = 25): S
     };
   }
 
-  const direct = runSearchPass(index.searchDocs, query, clampedLimit);
+  const direct = runSearchPass(docs, query, clampedLimit);
   if (direct.total > 0) {
     return {
       query,
@@ -148,7 +156,7 @@ export function searchGuides(index: GuideIndex, rawQuery: string, limit = 25): S
       : query;
 
   if (flipped !== query) {
-    const fallback = runSearchPass(index.searchDocs, flipped, clampedLimit);
+    const fallback = runSearchPass(docs, flipped, clampedLimit);
     if (fallback.total > 0) {
       return {
         query,

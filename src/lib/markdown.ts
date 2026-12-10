@@ -9,6 +9,7 @@ import {
   highlightShellInner,
   highlightYamlInner,
 } from './highlighter';
+import { getUiStrings, localizeHref, type GuideLocale } from './i18n';
 import {
   escapeForHTML,
   escapeHtmlAttr,
@@ -41,33 +42,32 @@ export interface ParsedMarkdownDocument {
   toctrees: ToctreeBlock[];
 }
 
-const DSCRIPT_VARIANTS: Record<
-  string,
-  { variant: string; label: string; tone: 'green' | 'blue' | 'yellow' | 'red' | 'default' }
-> = {
-  dscript_green: { variant: 'dscript-green', label: 'Good Script', tone: 'green' },
-  dscript_blue: { variant: 'dscript-blue', label: 'Needs Changes', tone: 'blue' },
-  dscript_yellow: { variant: 'dscript-yellow', label: 'Imperfect Example', tone: 'yellow' },
-  dscript_red: { variant: 'dscript-red', label: 'Bad Example — Do Not Use', tone: 'red' },
-  dscript: { variant: 'dscript-default', label: 'Denizen Script', tone: 'default' },
-  dsc: { variant: 'dscript-default', label: 'Denizen Script', tone: 'default' },
-  denizen: { variant: 'dscript-default', label: 'Denizen Script', tone: 'default' },
+export interface MarkdownResolveOptions {
+  locale?: GuideLocale;
+  assetExists?: (relPath: string) => boolean;
+}
+
+const DSCRIPT_TONES: Record<string, 'green' | 'blue' | 'yellow' | 'red' | 'default'> = {
+  dscript_green: 'green',
+  dscript_blue: 'blue',
+  dscript_yellow: 'yellow',
+  dscript_red: 'red',
+  dscript: 'default',
+  dsc: 'default',
+  denizen: 'default',
 };
 
-const CALLOUT_META: Record<string, { label: string; cls: string }> = {
-  NOTE: { label: 'Note', cls: 'callout-note' },
-  TIP: { label: 'Tip', cls: 'callout-tip' },
-  IMPORTANT: { label: 'Important', cls: 'callout-important' },
-  WARNING: { label: 'Warning', cls: 'callout-warning' },
-  CAUTION: { label: 'Caution', cls: 'callout-caution' },
+const CALLOUT_CLASSES: Record<'NOTE' | 'TIP' | 'IMPORTANT' | 'WARNING' | 'CAUTION', string> = {
+  NOTE: 'callout-note',
+  TIP: 'callout-tip',
+  IMPORTANT: 'callout-important',
+  WARNING: 'callout-warning',
+  CAUTION: 'callout-caution',
 };
 
 const SAFE_URL_PROTOCOLS = /^(https?:|mailto:|#)/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|avif|ico)(\?[^#]*)?(#.*)?$/i;
 
-/**
- * Parses optional YAML frontmatter (`--- ... ---`) at the top of a Markdown file.
- */
 function splitFrontmatter(raw: string): { frontmatter: ParsedFrontmatter; body: string } {
   const normalized = raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   if (!normalized.startsWith('---\n')) {
@@ -104,10 +104,6 @@ function splitFrontmatter(raw: string): { frontmatter: ParsedFrontmatter; body: 
   return { frontmatter, body: afterClose.replace(/^\n/, '') };
 }
 
-/**
- * Extracts the top document heading (either ATX `# Title` or Sphinx/recommonmark setext `Title\n---` / `Title\n===`)
- * from the start of the Markdown body so it renders cleanly as the single page `<h1>` without duplication.
- */
 function extractTopHeading(body: string): { heading: string | null; rest: string } {
   const lines = body.split('\n');
   let i = 0;
@@ -115,7 +111,6 @@ function extractTopHeading(body: string): { heading: string | null; rest: string
   if (i >= lines.length) return { heading: null, rest: body };
 
   const first = lines[i];
-  // ATX H1
   const atx = /^#\s+(.+?)\s*#*\s*$/.exec(first);
   if (atx) {
     return {
@@ -123,7 +118,6 @@ function extractTopHeading(body: string): { heading: string | null; rest: string
       rest: lines.slice(i + 1).join('\n').replace(/^\n+/, ''),
     };
   }
-  // Setext heading (`Title\n---` or `Title\n===`)
   if (i + 1 < lines.length && first.trim().length > 0 && /^[-=]{3,}\s*$/.test(lines[i + 1])) {
     return {
       heading: stripInlineMarkdown(first),
@@ -134,10 +128,6 @@ function extractTopHeading(body: string): { heading: string | null; rest: string
   return { heading: null, rest: body };
 }
 
-/**
- * Fixes unclosed `<span class="parens">` lines outside fenced code blocks
- * (known upstream typo in two official Denizen guide pages) and normalizes line endings.
- */
 function preprocessMarkdown(body: string): string {
   const lines = body.split('\n');
   let inFence = false;
@@ -160,7 +150,6 @@ function preprocessMarkdown(body: string): string {
     }
     if (inFence) continue;
 
-    // Auto-close unclosed <span class="parens"> on the same line so formatting never leaks across blocks
     const opens = (line.match(/<span\s+class="parens"\s*>/gi) || []).length;
     const closes = (line.match(/<\/span\s*>/gi) || []).length;
     if (opens > closes) {
@@ -183,23 +172,51 @@ function normalizeInternalHash(rawHash: string): string {
   return slug ? `#${slug}` : '';
 }
 
+function resolveAssetPathWithFallback(
+  resolvedPosix: string,
+  locale: GuideLocale,
+  assetExists?: (relPath: string) => boolean
+): string {
+  if (locale !== 'en') {
+    const cleanRel = resolvedPosix.startsWith(`${locale}/`)
+      ? resolvedPosix.slice(locale.length + 1)
+      : resolvedPosix;
+    const localizedPath = `${locale}/${cleanRel}`;
+    if (assetExists && assetExists(localizedPath)) {
+      return localizedPath;
+    }
+    return cleanRel;
+  }
+  return resolvedPosix;
+}
+
+function encodeAssetUrl(relPath: string): string {
+  return (
+    '/guide-assets/' +
+    relPath
+      .split('/')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/')
+  );
+}
+
 /**
- * Resolves a relative link or asset path from a Markdown file at `sourcePath` (e.g. "guides/first-steps/task-script.md").
+ * Resolves a relative link or asset path from a Markdown file at `sourcePath` (relative to locale root).
  */
 export function resolveMarkdownHref(
   rawHref: string,
   sourcePath: string,
-  config: GuideConfig
+  config: GuideConfig,
+  options?: MarkdownResolveOptions
 ): { href: string; external: boolean } {
+  const locale: GuideLocale = options?.locale ?? 'en';
   const trimmed = (rawHref || '').replace(/[\u0000-\u001f\u007f]+/g, '').trim();
   if (!trimmed) return { href: '#', external: false };
 
-  // Pure fragment link (normalize to match deterministic heading IDs, e.g. `#what-can-it-be-used-for?` -> `#what-can-it-be-used-for`)
   if (trimmed.startsWith('#')) {
     return { href: normalizeInternalHash(trimmed) || '#', external: false };
   }
 
-  // External HTTP(S) or mailto links
   if (/^https?:\/\//i.test(trimmed)) {
     let finalUrl = trimmed;
     if (config.rewriteMetaLinks && config.metaUrl) {
@@ -212,12 +229,10 @@ export function resolveMarkdownHref(
     return { href: trimmed, external: true };
   }
 
-  // Reject unsafe protocols like javascript:, vbscript:, data:
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
     return { href: '#', external: false };
   }
 
-  // Split query/hash
   const hashIdx = trimmed.indexOf('#');
   const rawHash = hashIdx !== -1 ? trimmed.slice(hashIdx) : '';
   const hash = normalizeInternalHash(rawHash);
@@ -226,29 +241,35 @@ export function resolveMarkdownHref(
   const pathPart = queryIdx !== -1 ? withoutHash.slice(0, queryIdx) : withoutHash;
 
   const sourceDir = path.posix.dirname(sourcePath.replace(/\\/g, '/'));
-  const resolvedPosix = pathPart.startsWith('/')
+  let resolvedPosix = pathPart.startsWith('/')
     ? path.posix.normalize(pathPart).replace(/^\/+/, '')
     : path.posix.normalize(path.posix.join(sourceDir === '.' ? '' : sourceDir, pathPart)).replace(/^\/+/, '');
 
-  // Prevent escaping root
   if (resolvedPosix.startsWith('..')) {
     return { href: '#', external: false };
   }
 
-  // If link targets an image/media asset (e.g. [link](images/thediscord.png)), serve from /guide-assets/
   if (IMAGE_EXT_RE.test(resolvedPosix)) {
-    const encoded = resolvedPosix
-      .split('/')
-      .map((seg) => encodeURIComponent(seg))
-      .join('/');
-    return { href: `/guide-assets/${encoded}${rawHash}`, external: false };
+    const assetRel = resolveAssetPathWithFallback(resolvedPosix, locale, options?.assetExists);
+    return { href: `${encodeAssetUrl(assetRel)}${rawHash}`, external: false };
+  }
+
+  // Avoid double `/ru/ru/...` if a Russian doc explicitly linked `/ru/guides/...`
+  if (locale === 'ru' && (resolvedPosix === 'ru' || resolvedPosix.startsWith('ru/'))) {
+    resolvedPosix = resolvedPosix === 'ru' ? '' : resolvedPosix.slice(3);
   }
 
   const targetSlug = normalizeGuideSlug(resolvedPosix);
-  return { href: `${slugToHref(targetSlug)}${hash}`, external: false };
+  const baseHref = localizeHref(slugToHref(targetSlug), locale);
+  return { href: `${baseHref}${hash}`, external: false };
 }
 
-export function resolveMarkdownImageSrc(rawSrc: string, sourcePath: string): string {
+export function resolveMarkdownImageSrc(
+  rawSrc: string,
+  sourcePath: string,
+  options?: MarkdownResolveOptions
+): string {
+  const locale: GuideLocale = options?.locale ?? 'en';
   const trimmed = (rawSrc || '').replace(/[\u0000-\u001f\u007f]+/g, '').trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
@@ -261,22 +282,20 @@ export function resolveMarkdownImageSrc(rawSrc: string, sourcePath: string): str
 
   if (resolvedPosix.startsWith('..')) return '';
 
-  const encoded = resolvedPosix
-    .split('/')
-    .map((seg) => encodeURIComponent(seg))
-    .join('/');
-  return `/guide-assets/${encoded}`;
+  const assetRel = resolveAssetPathWithFallback(resolvedPosix, locale, options?.assetExists);
+  return encodeAssetUrl(assetRel);
 }
 
 const ALLOWED_HTML_TOKEN_RE =
   /<!--[\s\S]*?-->|<br\s*\/?>|<hr\s*\/?>|<span\s+class="parens"\s*>|<\/span\s*>|<\/?(?:kbd|sub|sup|details|summary)>|<a\s+href="([^"]+)"\s*>|<\/a\s*>/gi;
 
-/**
- * Strict allowlist sanitizer for inline/block raw HTML tokens in Markdown.
- * Preserves ONLY exact allowlisted tags (<span class="parens">, <br>, <hr>, <kbd>, <details>, safe <a href>)
- * and HTML-escapes every character outside those tags so XSS is impossible even in multi-tag html_block tokens.
- */
-function sanitizeRawHtml(raw: string, sourcePath: string, config: GuideConfig, isBlock: boolean): string {
+function sanitizeRawHtml(
+  raw: string,
+  sourcePath: string,
+  config: GuideConfig,
+  isBlock: boolean,
+  options?: MarkdownResolveOptions
+): string {
   if (!raw.trim()) return '';
 
   let out = '';
@@ -308,7 +327,7 @@ function sanitizeRawHtml(raw: string, sourcePath: string, config: GuideConfig, i
     } else if (match[1] !== undefined) {
       const rawUrl = match[1].replace(/[\u0000-\u001f\u007f]+/g, '').trim();
       if (SAFE_URL_PROTOCOLS.test(rawUrl) || (rawUrl.startsWith('/') && !rawUrl.startsWith('//'))) {
-        const resolved = resolveMarkdownHref(rawUrl, sourcePath, config);
+        const resolved = resolveMarkdownHref(rawUrl, sourcePath, config, options);
         const targetAttr = resolved.external ? ' target="_blank" rel="noopener noreferrer"' : '';
         out += `<a href="${escapeHtmlAttr(resolved.href)}"${targetAttr}>`;
         openAnchorsInToken++;
@@ -356,7 +375,6 @@ function parseToctreeContent(content: string, sourcePath: string): ToctreeBlock 
       continue;
     }
 
-    // Entry can be `local-test-server`, `guides/background/index`, or `Custom Label <path>`
     const angleMatch = /^.+<([^>]+)>$/.exec(line);
     const targetRaw = angleMatch ? angleMatch[1].trim() : line;
     const resolvedPosix = targetRaw.startsWith('/')
@@ -370,21 +388,24 @@ function parseToctreeContent(content: string, sourcePath: string): ToctreeBlock 
   return { maxdepth, titlesonly, caption, entries };
 }
 
-function renderCodeBlock(code: string, rawInfo: string): string {
+function renderCodeBlock(code: string, rawInfo: string, locale: GuideLocale): string {
+  const ui = getUiStrings(locale);
   const info = (rawInfo || '').trim().split(/\s+/)[0]?.toLowerCase() || '';
   const cleanedCode = code.replace(/\r\n/g, '\n').replace(/\n$/, '');
+  const copyBtn = `<button type="button" class="pre-copy-btn" data-copy-label="${escapeHtmlAttr(ui.copyLabel)}" data-copied-label="${escapeHtmlAttr(ui.copiedLabel)}" aria-label="${escapeHtmlAttr(ui.copyLabel)}">${escapeForHTML(ui.copyLabel)}</button>`;
 
-  const dscriptSpec = ownGet(DSCRIPT_VARIANTS, info);
-  if (dscriptSpec) {
+  const tone = ownGet(DSCRIPT_TONES, info);
+  if (tone) {
     const highlighted = highlightDenizenInner(cleanedCode);
+    const label = ui.dscriptLabels[tone];
     return (
-      `<div class="pre-wrap pre-wrap--multi guide-code guide-code--${dscriptSpec.tone}" data-lang="${escapeHtmlAttr(info)}">` +
+      `<div class="pre-wrap pre-wrap--multi guide-code guide-code--${tone}" data-lang="${escapeHtmlAttr(info)}">` +
       `<div class="pre-header">` +
-      `<span class="guide-code-badge guide-code-badge--${dscriptSpec.tone}">` +
+      `<span class="guide-code-badge guide-code-badge--${tone}">` +
       `<span class="guide-code-dot" aria-hidden="true"></span>` +
-      `${escapeForHTML(dscriptSpec.label)}` +
+      `${escapeForHTML(label)}` +
       `</span>` +
-      `<button type="button" class="pre-copy-btn" aria-label="Copy code">Copy</button>` +
+      copyBtn +
       `</div>` +
       `<pre><code>${highlighted}</code></pre>` +
       `</div>\n`
@@ -416,7 +437,7 @@ function renderCodeBlock(code: string, rawInfo: string): string {
     return (
       `<div class="pre-wrap pre-wrap--single">` +
       `<pre><code>${highlighted}</code></pre>` +
-      `<div class="pre-actions"><button type="button" class="pre-copy-btn" aria-label="Copy code">Copy</button></div>` +
+      `<div class="pre-actions">${copyBtn}</div>` +
       `</div>\n`
     );
   }
@@ -425,7 +446,7 @@ function renderCodeBlock(code: string, rawInfo: string): string {
     `<div class="pre-wrap pre-wrap--multi">` +
     `<div class="pre-header">` +
     `<span class="pre-lang">${escapeForHTML(displayLang)}</span>` +
-    `<button type="button" class="pre-copy-btn" aria-label="Copy code">Copy</button>` +
+    copyBtn +
     `</div>` +
     `<pre><code>${highlighted}</code></pre>` +
     `</div>\n`
@@ -444,8 +465,11 @@ function extractDescriptionFromPlain(plainText: string): string {
 export function parseMarkdownDocument(
   rawMarkdown: string,
   sourcePath: string,
-  config: GuideConfig
+  config: GuideConfig,
+  options?: MarkdownResolveOptions
 ): ParsedMarkdownDocument {
+  const locale: GuideLocale = options?.locale ?? 'en';
+  const ui = getUiStrings(locale);
   const { frontmatter, body: bodyWithoutFm } = splitFrontmatter(rawMarkdown);
   const { heading: extractedTitle, rest: bodyWithoutTitle } = extractTopHeading(bodyWithoutFm);
   const processedBody = preprocessMarkdown(bodyWithoutTitle);
@@ -465,19 +489,16 @@ export function parseMarkdownDocument(
     breaks: false,
   });
 
-  // Enable GFM tables & strikethrough cleanly (built-in to markdown-it)
   md.enable(['table', 'strikethrough']);
 
-  // Custom heading renderer: deterministic ID + clickable anchor icon + collect TOC headings
   const defaultHeadingClose =
     md.renderer.rules.heading_close ||
-    ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+    ((tokens, idx, mdOptions, _env, self) => self.renderToken(tokens, idx, mdOptions));
 
   md.renderer.rules.heading_open = (tokens, idx) => {
     const token = tokens[idx];
     const inlineToken = tokens[idx + 1];
     const rawLevel = Number.parseInt(token.tag.slice(1), 10) || 2;
-    // Normalize official Sphinx guide where sections start at ### (h3) -> keep semantic h2..h4
     const level = Math.min(Math.max(rawLevel, 2), 6);
     const headingText = inlineToken ? stripInlineMarkdown(inlineToken.content) : '';
     const id = slugifyHeading(headingText, usedHeadingIds);
@@ -492,18 +513,17 @@ export function parseMarkdownDocument(
     return `<h${level} id="${escapeHtmlAttr(id)}" class="guide-heading guide-h${level}">`;
   };
 
-  md.renderer.rules.heading_close = (tokens, idx, options, env, self) => {
+  md.renderer.rules.heading_close = (tokens, idx, mdOptions, env, self) => {
     const openToken = tokens[idx - 2];
     const inlineToken = tokens[idx - 1];
     const tag = openToken?.tag || tokens[idx].tag;
     const text = inlineToken ? stripInlineMarkdown(inlineToken.content) : '';
     const metaId = (openToken?.meta as { headingId?: string } | null)?.headingId;
     const id = metaId || slugifyHeading(text);
-    const anchor = `<a class="guide-headerlink" href="#${escapeHtmlAttr(id)}" aria-label="Link to ${escapeHtmlAttr(text)}" title="Permalink to this section">#</a>`;
-    return `${anchor}${defaultHeadingClose(tokens, idx, options, env, self).replace(/<\/h\d>/, `</${tag}>`)}`;
+    const anchor = `<a class="guide-headerlink" href="#${escapeHtmlAttr(id)}" aria-label="Link to ${escapeHtmlAttr(text)}" title="Permalink">#</a>`;
+    return `${anchor}${defaultHeadingClose(tokens, idx, mdOptions, env, self).replace(/<\/h\d>/, `</${tag}>`)}`;
   };
 
-  // Custom fence renderer: handles toctree::, eval_rst, dscript_*, and standard code blocks
   md.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx];
     const info = (token.info || '').trim();
@@ -522,25 +542,23 @@ export function parseMarkdownDocument(
       return '';
     }
 
-    return renderCodeBlock(token.content, info);
+    return renderCodeBlock(token.content, info, locale);
   };
 
-  // Indented code blocks also use our clean .pre-wrap container
   md.renderer.rules.code_block = (tokens, idx) => {
-    return renderCodeBlock(tokens[idx].content, '');
+    return renderCodeBlock(tokens[idx].content, '', locale);
   };
 
-  // Links: resolve relative guide links, rewrite meta.denizenscript.com, add target=_blank for external
   const defaultLinkOpen =
     md.renderer.rules.link_open ||
-    ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+    ((tokens, idx, mdOptions, _env, self) => self.renderToken(tokens, idx, mdOptions));
 
-  md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+  md.renderer.rules.link_open = (tokens, idx, mdOptions, env, self) => {
     const token = tokens[idx];
     const hrefIndex = token.attrIndex('href');
     if (hrefIndex >= 0 && token.attrs) {
       const rawHref = token.attrs[hrefIndex][1];
-      const resolved = resolveMarkdownHref(rawHref, sourcePath, config);
+      const resolved = resolveMarkdownHref(rawHref, sourcePath, config, options);
       token.attrs[hrefIndex][1] = resolved.href;
       if (resolved.external) {
         token.attrSet('target', '_blank');
@@ -548,16 +566,15 @@ export function parseMarkdownDocument(
         token.attrJoin('class', 'guide-external-link');
       }
     }
-    return defaultLinkOpen(tokens, idx, options, env, self);
+    return defaultLinkOpen(tokens, idx, mdOptions, env, self);
   };
 
-  // Images: resolve relative images/... to /guide-assets/... and wrap with clean zoomable figure
   md.renderer.rules.image = (tokens, idx) => {
     const token = tokens[idx];
     const rawSrc = token.attrGet('src') || '';
     const alt = token.content || token.attrGet('alt') || '';
     const titleAttr = token.attrGet('title') || '';
-    const src = resolveMarkdownImageSrc(rawSrc, sourcePath);
+    const src = resolveMarkdownImageSrc(rawSrc, sourcePath, options);
     if (!src) return '';
     return (
       `<span class="guide-img-frame">` +
@@ -568,21 +585,18 @@ export function parseMarkdownDocument(
     );
   };
 
-  // Safe raw HTML filtering
-  md.renderer.rules.html_inline = (tokens, idx) => sanitizeRawHtml(tokens[idx].content, sourcePath, config, false);
-  md.renderer.rules.html_block = (tokens, idx) => sanitizeRawHtml(tokens[idx].content, sourcePath, config, true);
+  md.renderer.rules.html_inline = (tokens, idx) =>
+    sanitizeRawHtml(tokens[idx].content, sourcePath, config, false, options);
+  md.renderer.rules.html_block = (tokens, idx) =>
+    sanitizeRawHtml(tokens[idx].content, sourcePath, config, true, options);
 
-  // Tables wrapped in horizontal scroll container so wide tables never break mobile layout
   md.renderer.rules.table_open = () => '<div class="guide-table-wrap"><table class="guide-table">';
   md.renderer.rules.table_close = () => '</table></div>';
 
-  // Parse tokens so we can transform GitHub-style callouts (> [!NOTE], > [!WARNING], etc.) & extract plain text
   const tokens = md.parse(processedBody, {});
 
-  // Transform GitHub callouts inside blockquotes
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].type !== 'blockquote_open') continue;
-    // Find first inline token inside this blockquote
     let firstInlineIdx = -1;
     for (let j = i + 1; j < tokens.length; j++) {
       if (tokens[j].type === 'blockquote_close') break;
@@ -598,11 +612,10 @@ export function parseMarkdownDocument(
     );
     if (!calloutMatch) continue;
 
-    const kind = calloutMatch[1].toUpperCase();
-    const spec = ownGet(CALLOUT_META, kind);
-    if (!spec) continue;
+    const kind = calloutMatch[1].toUpperCase() as keyof typeof CALLOUT_CLASSES;
+    const cls = ownGet(CALLOUT_CLASSES, kind);
+    if (!cls) continue;
 
-    // Strip the `[!TYPE]` marker from both inline content and its leading child token(s)
     inlineToken.content = inlineToken.content.slice(calloutMatch[0].length);
     if (inlineToken.children && inlineToken.children.length > 0) {
       let toStrip = calloutMatch[0].length;
@@ -623,7 +636,6 @@ export function parseMarkdownDocument(
       }
     }
 
-    // Find matching blockquote_close
     let depth = 0;
     let closeIdx = -1;
     for (let j = i; j < tokens.length; j++) {
@@ -638,14 +650,16 @@ export function parseMarkdownDocument(
     }
     if (closeIdx !== -1) {
       tokens[i].tag = 'div';
-      tokens[i].attrSet('class', `guide-callout ${spec.cls}`);
-      tokens[i].meta = { calloutLabel: spec.label };
+      tokens[i].attrSet('class', `guide-callout ${cls}`);
+      tokens[i].meta = { calloutLabel: ui.callouts[kind] };
       tokens[closeIdx].tag = 'div';
 
-      // Remove empty leading `<p></p>` left when `[!TYPE]` stood on its own paragraph before a blank line
       const hasRemainingInline =
         inlineToken.content.trim().length > 0 ||
-        Boolean(inlineToken.children && inlineToken.children.some((ch) => ch.type !== 'text' || ch.content.trim().length > 0));
+        Boolean(
+          inlineToken.children &&
+            inlineToken.children.some((ch) => ch.type !== 'text' || ch.content.trim().length > 0)
+        );
       if (
         !hasRemainingInline &&
         firstInlineIdx > i + 1 &&
@@ -659,28 +673,27 @@ export function parseMarkdownDocument(
 
   const defaultBlockquoteOpen =
     md.renderer.rules.blockquote_open ||
-    ((toks, idx, options, _env, self) => self.renderToken(toks, idx, options));
+    ((toks, idx, mdOptions, _env, self) => self.renderToken(toks, idx, mdOptions));
 
-  md.renderer.rules.blockquote_open = (toks, idx, options, env, self) => {
+  md.renderer.rules.blockquote_open = (toks, idx, mdOptions, env, self) => {
     const meta = toks[idx].meta as { calloutLabel?: string } | null;
     if (meta?.calloutLabel) {
-      return `${defaultBlockquoteOpen(toks, idx, options, env, self)}<div class="guide-callout-title">${escapeForHTML(meta.calloutLabel)}</div><div class="guide-callout-body">`;
+      return `${defaultBlockquoteOpen(toks, idx, mdOptions, env, self)}<div class="guide-callout-title">${escapeForHTML(meta.calloutLabel)}</div><div class="guide-callout-body">`;
     }
-    return defaultBlockquoteOpen(toks, idx, options, env, self);
+    return defaultBlockquoteOpen(toks, idx, mdOptions, env, self);
   };
 
   const defaultBlockquoteClose =
     md.renderer.rules.blockquote_close ||
-    ((toks, idx, options, _env, self) => self.renderToken(toks, idx, options));
+    ((toks, idx, mdOptions, _env, self) => self.renderToken(toks, idx, mdOptions));
 
-  md.renderer.rules.blockquote_close = (toks, idx, options, env, self) => {
+  md.renderer.rules.blockquote_close = (toks, idx, mdOptions, env, self) => {
     if (toks[idx].tag === 'div') {
       return `</div></div>\n`;
     }
-    return defaultBlockquoteClose(toks, idx, options, env, self);
+    return defaultBlockquoteClose(toks, idx, mdOptions, env, self);
   };
 
-  // Extract clean plain text from tokens (excluding toctree/eval_rst directives)
   for (const tok of tokens) {
     if (tok.type === 'inline' && tok.content) {
       plainChunks.push(stripInlineMarkdown(tok.content));
@@ -711,9 +724,6 @@ export function parseMarkdownDocument(
   };
 }
 
-/**
- * Hydrates `<!--LOCAL_TOC-->` and `<!--TOCTREE:N-->` placeholders once the full page index is built.
- */
 export function hydrateGuideHtml(
   htmlWithPlaceholders: string,
   page: {
@@ -721,11 +731,12 @@ export function hydrateGuideHtml(
     toctrees: ToctreeBlock[];
     isIndex: boolean;
   },
-  pagesBySlug: Record<string, GuidePage>
+  pagesBySlug: Record<string, GuidePage>,
+  locale: GuideLocale = 'en'
 ): string {
+  const ui = getUiStrings(locale);
   let html = htmlWithPlaceholders;
 
-  // 1. Inline Table of Contents (replaces Sphinx `.. contents:: Table of Contents`)
   if (html.includes('<!--LOCAL_TOC-->')) {
     let tocHtml = '';
     if (page.headings.length > 0) {
@@ -737,15 +748,14 @@ export function hydrateGuideHtml(
         })
         .join('');
       tocHtml =
-        `<nav class="guide-local-toc" aria-label="Table of Contents">` +
-        `<div class="guide-local-toc-title">Table of Contents</div>` +
+        `<nav class="guide-local-toc" aria-label="${escapeHtmlAttr(ui.tableOfContents)}">` +
+        `<div class="guide-local-toc-title">${escapeForHTML(ui.tableOfContents)}</div>` +
         `<ul class="guide-local-toc-list">${items}</ul>` +
         `</nav>`;
     }
     html = html.replace(/<!--LOCAL_TOC-->/g, tocHtml);
   }
 
-  // 2. Toctree cards/lists (replaces Sphinx ```` ``` toctree:: ```` blocks)
   html = html.replace(/<!--TOCTREE:(\d+)-->/g, (_match, rawIdx: string) => {
     const idx = Number.parseInt(rawIdx, 10);
     const block = page.toctrees[idx];

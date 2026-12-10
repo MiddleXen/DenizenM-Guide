@@ -5,14 +5,17 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Search, X, ArrowRight, FileText } from 'lucide-react';
 import type { GuideSearchResult } from '@/lib/guide-types';
+import { getUiStrings, type GuideLocale } from '@/lib/i18n';
 
 interface SidebarSearchProps {
+  locale: GuideLocale;
   onNavigate?: () => void;
   inputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
-export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSearchProps) {
+export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: SidebarSearchProps) {
   const router = useRouter();
+  const ui = getUiStrings(locale);
   const internalRef = useRef<HTMLInputElement>(null);
   const inputRef = externalRef || internalRef;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -27,7 +30,6 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
   const [activeIndex, setActiveIndex] = useState(-1);
   const listRef = useRef<HTMLUListElement>(null);
 
-  // Close dropdown on click outside
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -38,7 +40,6 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, []);
 
-  // Debounced search against /api/search
   useEffect(() => {
     const trimmed = query.trim();
     if (!trimmed) {
@@ -54,9 +55,10 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
     const timer = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}&limit=8`, {
-          signal: controller.signal,
-        });
+        const res = await fetch(
+          `/api/search?q=${encodeURIComponent(trimmed)}&limit=8&lang=${encodeURIComponent(locale)}`,
+          { signal: controller.signal }
+        );
         if (!res.ok) return;
         const data = (await res.json()) as {
           results?: GuideSearchResult[];
@@ -77,13 +79,13 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
       } finally {
         setLoading(false);
       }
-    }, 140);
+    }, 120);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, locale]);
 
   useEffect(() => {
     if (activeIndex < 0 || !listRef.current) return;
@@ -96,7 +98,8 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
     if (!trimmed) return;
     setOpen(false);
     onNavigate?.();
-    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
+    const searchBase = locale === 'ru' ? '/ru/search' : '/search';
+    router.push(`${searchBase}?q=${encodeURIComponent(trimmed)}`);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -138,8 +141,8 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
           ref={inputRef}
           type="text"
           name="q"
-          aria-label="Search docs"
-          placeholder="Search docs..."
+          aria-label={ui.searchAriaLabel}
+          placeholder={ui.searchPlaceholder}
           value={query}
           autoComplete="off"
           autoCorrect="off"
@@ -156,7 +159,7 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
           onKeyDown={handleKeyDown}
           className="flex-1 min-w-0 px-2 py-1.5 bg-transparent text-xs text-[var(--text-page)] placeholder-[var(--text-muted)] focus:outline-none"
         />
-        {query ? (
+        {query && (
           <button
             type="button"
             onClick={() => {
@@ -165,15 +168,11 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
               setOpen(false);
               inputRef.current?.focus();
             }}
-            aria-label="Clear search"
+            aria-label={ui.searchClear}
             className="mr-1.5 w-5 h-5 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-page)] cursor-pointer"
           >
             <X className="w-3 h-3" />
           </button>
-        ) : (
-          <kbd className="hidden sm:inline-flex mr-2 px-1.5 py-0.5 text-[10px] font-mono text-[var(--text-muted)] bg-[var(--code-bg)] border border-[var(--table-border)] rounded pointer-events-none select-none">
-            Ctrl K
-          </kbd>
         )}
       </form>
 
@@ -181,15 +180,15 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
         <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border)] shadow-2xl overflow-hidden z-[90] animate-fade-in">
           {layoutCorrected && effectiveQuery && (
             <div className="px-3 py-1.5 text-[11px] bg-[var(--accent-soft)] text-[var(--accent-primary)] border-b border-[var(--row-border)]">
-              Showing results for <span className="font-mono font-semibold">{effectiveQuery}</span>
+              {ui.layoutCorrectedPrefix} <span className="font-mono font-semibold">{effectiveQuery}</span>
             </div>
           )}
 
           {loading && results.length === 0 ? (
-            <div className="px-3 py-4 text-xs text-[var(--text-muted)] text-center">Searching guides...</div>
+            <div className="px-3 py-4 text-xs text-[var(--text-muted)] text-center">{ui.searching}</div>
           ) : results.length === 0 ? (
             <div className="px-3 py-4 text-xs text-[var(--text-muted)] text-center">
-              No guide pages matching &ldquo;{query.trim()}&rdquo;
+              {ui.noSearchResults(query.trim())}
             </div>
           ) : (
             <ul ref={listRef} className="max-h-72 overflow-y-auto divide-y divide-[var(--row-border)]">
@@ -197,6 +196,8 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
                 <li key={item.slug || '__home'}>
                   <Link
                     href={item.href}
+                    prefetch={false}
+                    onMouseEnter={() => router.prefetch(item.href)}
                     onClick={() => {
                       setOpen(false);
                       onNavigate?.();
@@ -232,8 +233,8 @@ export function SidebarSearch({ onNavigate, inputRef: externalRef }: SidebarSear
           >
             <span>
               {totalMatches > 0
-                ? `See all ${totalMatches} results for “${query.trim()}”`
-                : `See all results for “${query.trim()}”`}
+                ? ui.seeAllResultsCount(totalMatches, query.trim())
+                : ui.seeAllResults(query.trim())}
             </span>
             <ArrowRight className="w-3 h-3" />
           </button>

@@ -11,11 +11,16 @@ export function NavigationProgressBar() {
   const [complete, setComplete] = useState(false);
   const isFirstRender = useRef(true);
   const lastPathnameRef = useRef(pathname);
+  const showDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     lastPathnameRef.current = pathname;
+    if (showDelayRef.current) {
+      clearTimeout(showDelayRef.current);
+      showDelayRef.current = null;
+    }
     if (safetyTimerRef.current) {
       clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
@@ -25,13 +30,18 @@ export function NavigationProgressBar() {
       isFirstRender.current = false;
       return;
     }
-    setComplete(true);
-    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-    resetTimerRef.current = setTimeout(() => {
-      setActive(false);
-      setComplete(false);
-      resetTimerRef.current = null;
-    }, 350);
+
+    setActive((wasActive) => {
+      if (!wasActive) return false;
+      setComplete(true);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = setTimeout(() => {
+        setActive(false);
+        setComplete(false);
+        resetTimerRef.current = null;
+      }, 220);
+      return true;
+    });
 
     return () => {
       if (resetTimerRef.current) {
@@ -43,21 +53,26 @@ export function NavigationProgressBar() {
 
   useEffect(() => {
     const startBar = () => {
+      if (showDelayRef.current) clearTimeout(showDelayRef.current);
       if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
 
-      setComplete(false);
-      setActive(true);
+      // Only show the progress bar if navigation takes longer than 120ms so prefetched clicks never flicker
+      showDelayRef.current = setTimeout(() => {
+        showDelayRef.current = null;
+        setComplete(false);
+        setActive(true);
 
-      safetyTimerRef.current = setTimeout(() => {
-        setComplete(true);
-        resetTimerRef.current = setTimeout(() => {
-          setActive(false);
-          setComplete(false);
-          resetTimerRef.current = null;
-        }, 350);
-        safetyTimerRef.current = null;
-      }, 6000);
+        safetyTimerRef.current = setTimeout(() => {
+          setComplete(true);
+          resetTimerRef.current = setTimeout(() => {
+            setActive(false);
+            setComplete(false);
+            resetTimerRef.current = null;
+          }, 220);
+          safetyTimerRef.current = null;
+        }, 6000);
+      }, 120);
     };
 
     const handlePopState = () => {
@@ -78,6 +93,7 @@ export function NavigationProgressBar() {
         const url = new URL(anchor.href, window.location.origin);
         if (
           url.origin === window.location.origin &&
+          !url.pathname.startsWith('/guide-assets/') &&
           (url.pathname !== window.location.pathname || (url.search && url.search !== window.location.search))
         ) {
           startBar();
@@ -92,6 +108,7 @@ export function NavigationProgressBar() {
     return () => {
       window.removeEventListener('click', handleAnchorClick, true);
       window.removeEventListener('popstate', handlePopState);
+      if (showDelayRef.current) clearTimeout(showDelayRef.current);
       if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
       if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
     };
@@ -101,7 +118,7 @@ export function NavigationProgressBar() {
 
   return (
     <div
-      className="fixed top-0 left-0 right-0 h-[2.5px] z-[99999] pointer-events-none transition-opacity duration-200"
+      className="fixed top-0 left-0 right-0 h-[2.5px] z-[99999] pointer-events-none transition-opacity duration-150"
       style={{ opacity: complete ? 0 : 1 }}
       aria-hidden="true"
     >
@@ -111,7 +128,7 @@ export function NavigationProgressBar() {
           backgroundColor: 'var(--accent-primary)',
           width: complete ? '100%' : '75%',
           transition: complete
-            ? 'width 0.15s ease-out'
+            ? 'width 0.12s ease-out'
             : 'width 2.5s cubic-bezier(0.08, 0.6, 0.08, 1)',
         }}
       />

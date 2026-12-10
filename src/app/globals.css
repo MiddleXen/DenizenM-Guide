@@ -732,6 +732,7 @@ summary:focus-visible {
   white-space: pre;
   tab-size: 4;
   overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   background: transparent;
   border: none;
@@ -746,26 +747,21 @@ summary:focus-visible {
   display: block;
 }
 
-/* Denizen Guide Color-Coded Sample Scripts (Good / Needs Changes / Imperfect / Bad) */
+/* Denizen Guide Color-Coded Sample Scripts (uniform thin 1px border on all sides) */
 .guide-code--green {
-  border-color: rgba(16, 185, 129, 0.48);
-  box-shadow: inset 3px 0 0 #10b981, var(--card-shadow);
+  border-color: rgba(16, 185, 129, 0.45);
 }
 .guide-code--blue {
-  border-color: rgba(56, 189, 248, 0.48);
-  box-shadow: inset 3px 0 0 #0ea5e9, var(--card-shadow);
+  border-color: rgba(56, 189, 248, 0.45);
 }
 .guide-code--yellow {
-  border-color: rgba(245, 158, 11, 0.5);
-  box-shadow: inset 3px 0 0 #f59e0b, var(--card-shadow);
+  border-color: rgba(245, 158, 11, 0.48);
 }
 .guide-code--red {
-  border-color: rgba(239, 68, 68, 0.52);
-  box-shadow: inset 3px 0 0 #ef4444, var(--card-shadow);
+  border-color: rgba(239, 68, 68, 0.48);
 }
 .guide-code--default {
   border-color: var(--accent-border);
-  box-shadow: inset 3px 0 0 var(--accent-primary), var(--card-shadow);
 }
 
 .guide-code-badge {

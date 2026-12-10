@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 
 async function copyText(text: string): Promise<boolean> {
@@ -27,8 +28,28 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+function resolveInternalProseHref(anchor: HTMLAnchorElement): string | null {
+  if (!anchor.closest('.guide-prose')) return null;
+  if (anchor.target && anchor.target !== '_self') return null;
+  if (anchor.hasAttribute('download')) return null;
+  const rawHref = anchor.getAttribute('href');
+  if (!rawHref || rawHref.startsWith('#')) return null;
+
+  try {
+    const url = new URL(anchor.href, window.location.origin);
+    if (url.origin !== window.location.origin) return null;
+    if (url.pathname.startsWith('/guide-assets/') || url.pathname.startsWith('/api/')) return null;
+    if (url.pathname === window.location.pathname && url.search === window.location.search) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 export function CodeCopyInit() {
+  const router = useRouter();
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
+  const prefetchedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const copyTimers = new WeakMap<HTMLElement, number>();
@@ -37,22 +58,24 @@ export function CodeCopyInit() {
       const target = e.target as HTMLElement | null;
       if (!target) return;
 
-      // 1. Code block Copy button
+      // 1. Code block Copy button (localized via data-copy-label / data-copied-label)
       const copyBtn = target.closest('.pre-copy-btn') as HTMLButtonElement | null;
       if (copyBtn) {
         const wrap = copyBtn.closest('.pre-wrap');
         const codeEl = wrap?.querySelector('pre code');
         const text = codeEl?.textContent || '';
         if (!text) return;
+        const defaultLabel = copyBtn.dataset.copyLabel || 'Copy';
+        const copiedLabel = copyBtn.dataset.copiedLabel || 'Copied';
         void copyText(text).then((ok) => {
           if (!ok) return;
           const prevTimer = copyTimers.get(copyBtn);
           if (prevTimer !== undefined) window.clearTimeout(prevTimer);
           copyBtn.classList.add('is-copied');
-          copyBtn.textContent = 'Copied';
+          copyBtn.textContent = copiedLabel;
           const nextTimer = window.setTimeout(() => {
             copyBtn.classList.remove('is-copied');
-            copyBtn.textContent = 'Copy';
+            copyBtn.textContent = defaultLabel;
             copyTimers.delete(copyBtn);
           }, 1600);
           copyTimers.set(copyBtn, nextTimer);
@@ -60,7 +83,7 @@ export function CodeCopyInit() {
         return;
       }
 
-      // 2. Heading permalink anchor (#): allow default anchor jump and also copy full section URL
+      // 2. Heading permalink anchor (#)
       const headerLink = target.closest('a.guide-headerlink') as HTMLAnchorElement | null;
       if (headerLink) {
         const hash = headerLink.getAttribute('href');
@@ -71,16 +94,47 @@ export function CodeCopyInit() {
         return;
       }
 
-      // 3. Guide image click -> zoom lightbox (only if not wrapped inside an anchor)
+      // 3. Internal Markdown links & index cards -> instant client-side SPA transition instead of hard page reload
+      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+        const anchor = target.closest('a[href]') as HTMLAnchorElement | null;
+        if (anchor) {
+          const internalHref = resolveInternalProseHref(anchor);
+          if (internalHref) {
+            e.preventDefault();
+            router.push(internalHref);
+            return;
+          }
+        }
+      }
+
+      // 4. Guide image click -> zoom lightbox
       const img = target.closest('img.guide-img') as HTMLImageElement | null;
       if (img && !img.closest('a')) {
         setLightbox({ src: img.src, alt: img.alt || 'Guide screenshot' });
       }
     };
 
+    // Hover-prefetch internal prose links so clicking cards & cross-links feels instantaneous
+    const onPointerOver = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const internalHref = resolveInternalProseHref(anchor);
+      if (!internalHref) return;
+      const pathOnly = internalHref.split('#')[0];
+      if (!pathOnly || prefetchedRef.current.has(pathOnly)) return;
+      prefetchedRef.current.add(pathOnly);
+      router.prefetch(pathOnly);
+    };
+
     document.addEventListener('click', onClick);
-    return () => document.removeEventListener('click', onClick);
-  }, []);
+    document.addEventListener('pointerover', onPointerOver, { passive: true });
+    return () => {
+      document.removeEventListener('click', onClick);
+      document.removeEventListener('pointerover', onPointerOver);
+    };
+  }, [router]);
 
   useEffect(() => {
     if (!lightbox) return;

@@ -1,6 +1,9 @@
+import type { GuideLocale } from './i18n';
+
 export interface GuideConfig {
   siteName: string;
   siteSubtitle: string;
+  siteSubtitleRu: string;
   brandPrefix: string;
   brandAccent: string;
   metaUrl: string;
@@ -9,6 +12,7 @@ export interface GuideConfig {
   githubBranch: string;
   rewriteMetaLinks: boolean;
   sidebarGroups: string[];
+  sidebarGroupsRu: string[];
 }
 
 export interface GuideHeading {
@@ -24,7 +28,7 @@ export interface BreadcrumbItem {
 
 export interface NavPageRef {
   slug: string; // "" for home, "guides/first-steps" for section index, "guides/first-steps/task-script" for page
-  href: string; // "/" or "/guides/first-steps/task-script"
+  href: string; // "/" or "/guides/..." (or "/ru", "/ru/guides/..." for Russian)
   title: string;
   badge?: string;
 }
@@ -50,11 +54,12 @@ export interface ToctreeBlock {
 }
 
 export interface GuidePage {
-  /** Normalized slug: "" for root index, "guides/first-steps" for section index, "guides/first-steps/task-script" for leaf */
+  locale: GuideLocale;
+  /** Normalized logical slug (locale-independent): "" for home, "guides/first-steps" for section index, etc. */
   slug: string;
-  /** Canonical URL path: "/" or "/guides/..." */
+  /** Canonical URL path: "/" or "/guides/..." (or "/ru", "/ru/guides/..." for Russian) */
   href: string;
-  /** Relative file path inside the content repo, e.g. "index.md" or "guides/first-steps/task-script.md" */
+  /** Relative file path inside the content repo, e.g. "index.md" or "ru/guides/first-steps/task-script.md" */
   sourcePath: string;
   /** Whether this page came from an index.md file */
   isIndex: boolean;
@@ -106,10 +111,23 @@ export interface GuideSearchResult {
   score: number;
 }
 
+export interface LocaleGuideIndex {
+  locale: GuideLocale;
+  pagesBySlug: Record<string, GuidePage>;
+  orderedSlugs: string[];
+  navGroups: NavGroup[];
+  searchDocs: SearchDocument[];
+  totalPages: number;
+  totalSections: number;
+}
+
 export interface GuideIndex {
   config: GuideConfig;
+  defaultLocale: GuideLocale;
+  locales: GuideLocale[];
+  byLocale: Record<GuideLocale, LocaleGuideIndex>;
+  /** Default locale ('en') shortcuts */
   pagesBySlug: Record<string, GuidePage>;
-  /** Ordered list of visible pages following toctree hierarchy (home first, then section index -> children) */
   orderedSlugs: string[];
   navGroups: NavGroup[];
   searchDocs: SearchDocument[];

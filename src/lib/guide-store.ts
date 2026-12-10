@@ -441,8 +441,7 @@ export async function syncGuideContent(): Promise<{
 
       const isMdOrConfig =
         relPath.toLowerCase().endsWith('.md') ||
-        relPath.toLowerCase() === 'guide.yaml' ||
-        relPath.toLowerCase() === 'license.txt';
+        relPath.toLowerCase() === 'guide.yaml';
       const isAsset = ALLOWED_ASSET_EXT_RE.test(relPath);
 
       if (!isMdOrConfig && !isAsset) continue;
@@ -538,6 +537,7 @@ export async function getGuideIndex(): Promise<GuideIndex> {
       repo: syncState?.repo || source.repo,
       branch: syncState?.branch || source.branch,
       commit: isLocalOverride ? null : syncState?.commit || null,
+      assetsDir: getAssetsDir(),
     });
     globalStore.__denizenmGuideIndex = index;
     return index;
@@ -565,6 +565,7 @@ export async function reloadGuideIndex(): Promise<GuideIndex> {
       repo: source.repo,
       branch: source.branch,
       commit: syncRes.commit,
+      assetsDir: getAssetsDir(),
     });
     globalStore.__denizenmGuideIndex = index;
     globalStore.__denizenmGuideLastReloadAt = Date.now();

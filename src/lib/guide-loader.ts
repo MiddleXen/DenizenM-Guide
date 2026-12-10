@@ -6,17 +6,20 @@ import type {
   GuideConfig,
   GuideIndex,
   GuidePage,
+  LocaleGuideIndex,
   NavGroup,
   NavPageRef,
   NavSection,
   SearchDocument,
 } from './guide-types';
+import { getUiStrings, localizeHref, type GuideLocale } from './i18n';
 import { hydrateGuideHtml, parseMarkdownDocument, type ParsedMarkdownDocument } from './markdown';
-import { normalizeGuideSlug, ownGet, slugToHref } from './util';
+import { normalizeGuideSlug, ownGet, safeResolveInside, slugToHref } from './util';
 
 export const DEFAULT_GUIDE_CONFIG: GuideConfig = {
   siteName: 'DenizenM Guide',
-  siteSubtitle: "Beginner's & Server Guide for DenizenM Scripting",
+  siteSubtitle: 'Guide & documentation for DenizenM scripting',
+  siteSubtitleRu: 'Руководство и документация по скриптам DenizenM',
   brandPrefix: 'DenizenM',
   brandAccent: 'Guide',
   metaUrl: process.env.NEXT_PUBLIC_META_URL || 'https://denizenm-meta.middlexen.dev',
@@ -25,6 +28,7 @@ export const DEFAULT_GUIDE_CONFIG: GuideConfig = {
   githubBranch: 'main',
   rewriteMetaLinks: true,
   sidebarGroups: ["Beginner's Guide", 'Special Sections'],
+  sidebarGroupsRu: ['Руководство новичка', 'Специальные разделы'],
 };
 
 function loadGuideConfig(contentDir: string, fallbackRepo: string, fallbackBranch: string): GuideConfig {
@@ -43,11 +47,18 @@ function loadGuideConfig(contentDir: string, fallbackRepo: string, fallbackBranc
 
   const envMetaUrl = process.env.NEXT_PUBLIC_META_URL;
   return {
-    siteName: typeof raw.siteName === 'string' && raw.siteName.trim() ? raw.siteName.trim() : DEFAULT_GUIDE_CONFIG.siteName,
+    siteName:
+      typeof raw.siteName === 'string' && raw.siteName.trim()
+        ? raw.siteName.trim()
+        : DEFAULT_GUIDE_CONFIG.siteName,
     siteSubtitle:
       typeof raw.siteSubtitle === 'string' && raw.siteSubtitle.trim()
         ? raw.siteSubtitle.trim()
         : DEFAULT_GUIDE_CONFIG.siteSubtitle,
+    siteSubtitleRu:
+      typeof raw.siteSubtitleRu === 'string' && raw.siteSubtitleRu.trim()
+        ? raw.siteSubtitleRu.trim()
+        : DEFAULT_GUIDE_CONFIG.siteSubtitleRu,
     brandPrefix:
       typeof raw.brandPrefix === 'string' && raw.brandPrefix.trim()
         ? raw.brandPrefix.trim()
@@ -77,20 +88,31 @@ function loadGuideConfig(contentDir: string, fallbackRepo: string, fallbackBranc
       Array.isArray(raw.sidebarGroups) && raw.sidebarGroups.every((x) => typeof x === 'string')
         ? (raw.sidebarGroups as string[])
         : DEFAULT_GUIDE_CONFIG.sidebarGroups,
+    sidebarGroupsRu:
+      Array.isArray(raw.sidebarGroupsRu) && raw.sidebarGroupsRu.every((x) => typeof x === 'string')
+        ? (raw.sidebarGroupsRu as string[])
+        : DEFAULT_GUIDE_CONFIG.sidebarGroupsRu,
   };
 }
 
-function walkMarkdownFiles(dir: string, rootDir: string, out: string[] = []): string[] {
+const SKIP_LOCALE_SUBDIRS = new Set(['ru']);
+
+function walkMarkdownFiles(
+  dir: string,
+  rootDir: string,
+  skipRootSubdirs: boolean,
+  out: string[] = []
+): string[] {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith('.')) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (entry.name === 'node_modules' || entry.name === '_static' || entry.name === '_static_extra') continue;
-      walkMarkdownFiles(full, rootDir, out);
+      if (skipRootSubdirs && dir === rootDir && SKIP_LOCALE_SUBDIRS.has(entry.name.toLowerCase())) continue;
+      walkMarkdownFiles(full, rootDir, skipRootSubdirs, out);
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
       const rel = path.relative(rootDir, full).replace(/\\/g, '/');
-      // Skip repository meta files at root (README.md, CONTRIBUTING.md, etc.)
       if (!rel.includes('/') && rel.toLowerCase() !== 'index.md') continue;
       out.push(rel);
     }
@@ -117,33 +139,36 @@ function buildGithubUrls(config: GuideConfig, sourcePath: string): { source: str
   };
 }
 
-export function loadGuideIndexFromDir(
-  contentDir: string,
-  meta: { repo: string; branch: string; commit: string | null }
-): GuideIndex {
-  const config = loadGuideConfig(contentDir, meta.repo, meta.branch);
-  const relFiles = walkMarkdownFiles(contentDir, contentDir).sort();
-
+function buildLocaleIndex(
+  localeDir: string,
+  locale: GuideLocale,
+  config: GuideConfig,
+  assetExists: (relPath: string) => boolean
+): LocaleGuideIndex {
+  const ui = getUiStrings(locale);
+  const groupLabels = locale === 'ru' ? config.sidebarGroupsRu : config.sidebarGroups;
+  const relFiles = walkMarkdownFiles(localeDir, localeDir, locale === 'en').sort();
   const rawBySlug: Record<string, RawParsedEntry> = Object.create(null);
 
-  for (const sourcePath of relFiles) {
-    const fullPath = path.join(contentDir, sourcePath);
+  for (const relPath of relFiles) {
+    const fullPath = path.join(localeDir, relPath);
     const rawMd = fs.readFileSync(fullPath, 'utf8');
-    const parsed = parseMarkdownDocument(rawMd, sourcePath, config);
+    const parsed = parseMarkdownDocument(rawMd, relPath, config, { locale, assetExists });
     if (parsed.frontmatter.draft) continue;
 
-    const slug = normalizeGuideSlug(sourcePath);
-    const isIndex = path.posix.basename(sourcePath).toLowerCase() === 'index.md';
-    rawBySlug[slug] = { slug, sourcePath, isIndex, parsed };
+    const slug = normalizeGuideSlug(relPath);
+    const isIndex = path.posix.basename(relPath).toLowerCase() === 'index.md';
+    const repoSourcePath = locale === 'en' ? relPath : `${locale}/${relPath}`;
+    rawBySlug[slug] = { slug, sourcePath: repoSourcePath, isIndex, parsed };
   }
 
-  // Pass 1: create initial GuidePage shells (HTML hydrated in Pass 2 after all titles/descriptions exist)
   const pagesBySlug: Record<string, GuidePage> = Object.create(null);
   for (const entry of Object.values(rawBySlug)) {
     const gh = buildGithubUrls(config, entry.sourcePath);
     pagesBySlug[entry.slug] = {
+      locale,
       slug: entry.slug,
-      href: slugToHref(entry.slug),
+      href: localizeHref(slugToHref(entry.slug), locale),
       sourcePath: entry.sourcePath,
       isIndex: entry.isIndex,
       sectionSlug: null,
@@ -169,14 +194,12 @@ export function loadGuideIndexFromDir(
     };
   }
 
-  // Pass 2: build navigation groups & sections from root index.md toctrees + auto-discover any unlisted sections/pages
   const homePage = ownGet(pagesBySlug, '');
   const navGroups: NavGroup[] = [];
   const placedSections = new Set<string>();
   const placedPages = new Set<string>();
   if (homePage) placedPages.add('');
 
-  // Collect all visible section index slugs so parent auto-discovery never swallows nested subsections
   const allSectionIndexSlugs = new Set<string>(
     Object.values(pagesBySlug)
       .filter((p) => !p.hidden && p.isIndex && p.slug !== '')
@@ -187,7 +210,11 @@ export function loadGuideIndexFromDir(
     if (pageSlug === parentSectionSlug) return false;
     if (allSectionIndexSlugs.has(pageSlug)) return true;
     for (const secSlug of allSectionIndexSlugs) {
-      if (secSlug !== parentSectionSlug && secSlug.startsWith(`${parentSectionSlug}/`) && pageSlug.startsWith(`${secSlug}/`)) {
+      if (
+        secSlug !== parentSectionSlug &&
+        secSlug.startsWith(`${parentSectionSlug}/`) &&
+        pageSlug.startsWith(`${secSlug}/`)
+      ) {
         return true;
       }
     }
@@ -203,7 +230,6 @@ export function loadGuideIndexFromDir(
     const items: NavPageRef[] = [];
     const seenChild = new Set<string>();
 
-    // First, follow explicit toctree ordering inside section's index.md
     for (const toc of secPage.toctrees) {
       for (const childSlug of toc.entries) {
         const child = ownGet(pagesBySlug, childSlug);
@@ -222,8 +248,6 @@ export function loadGuideIndexFromDir(
       }
     }
 
-    // Auto-discover any extra .md pages placed directly inside this section directory
-    // (excluding nested subdirectories that have their own index.md section)
     const prefix = `${sectionSlug}/`;
     const extras = Object.values(pagesBySlug)
       .filter(
@@ -254,7 +278,6 @@ export function loadGuideIndexFromDir(
       });
     }
 
-    // If section had extra pages not listed in its toctree, append them to its first toctree so the section page lists them too
     if (extras.length > 0) {
       if (secPage.toctrees.length > 0) {
         secPage.toctrees[0].entries.push(...extras.map((e) => e.slug));
@@ -288,14 +311,13 @@ export function loadGuideIndexFromDir(
       }
       if (sections.length > 0) {
         navGroups.push({
-          label: toc.caption || config.sidebarGroups[groupIndex] || `Section Group ${groupIndex + 1}`,
+          label: toc.caption || groupLabels[groupIndex] || `Section ${groupIndex + 1}`,
           sections,
         });
       }
     });
   }
 
-  // Auto-discover any newly added section folders (`guides/<new-section>/index.md`) not yet added to root index.md
   const unlistedSectionPages = Object.values(pagesBySlug)
     .filter((p) => !p.hidden && p.isIndex && p.slug !== '' && !placedSections.has(p.slug) && !placedPages.has(p.slug))
     .sort((a, b) => {
@@ -314,13 +336,12 @@ export function loadGuideIndexFromDir(
     }
     if (extraSections.length > 0) {
       navGroups.push({
-        label: 'Additional Guides',
+        label: ui.additionalGuides,
         sections: extraSections,
       });
     }
   }
 
-  // Auto-discover any standalone top-level/orphan pages not under any index.md
   const orphanPages = Object.values(pagesBySlug)
     .filter((p) => !p.hidden && !placedPages.has(p.slug))
     .sort((a, b) => {
@@ -336,12 +357,12 @@ export function loadGuideIndexFromDir(
       return { slug: p.slug, href: p.href, title: p.title, badge: p.badge };
     });
     navGroups.push({
-      label: 'More Pages',
+      label: ui.morePages,
       sections: [
         {
           slug: '__other__',
           href: '',
-          title: 'Other Pages',
+          title: ui.otherPages,
           groupIndex: navGroups.length,
           items,
         },
@@ -349,7 +370,6 @@ export function loadGuideIndexFromDir(
     });
   }
 
-  // Pass 3: Build canonical reading order (matches guide.denizenscript.com Previous / Next sequence!)
   const orderedSlugs: string[] = [];
   const seenOrder = new Set<string>();
   const pushOrder = (slug: string) => {
@@ -371,7 +391,6 @@ export function loadGuideIndexFromDir(
     }
   }
 
-  // Assign Previous / Next refs for visible ordered pages
   for (let i = 0; i < orderedSlugs.length; i++) {
     const page = ownGet(pagesBySlug, orderedSlugs[i]);
     if (!page) continue;
@@ -390,9 +409,8 @@ export function loadGuideIndexFromDir(
     }
   }
 
-  // Pass 4: Hydrate HTML placeholders & build breadcrumbs for ALL pages (including hidden pages accessible by direct URL)
+  const homeHref = localizeHref('/', locale);
   for (const page of Object.values(pagesBySlug)) {
-    // Infer parent section for hidden pages so their breadcrumbs still show their parent section
     if (!page.sectionSlug && page.slug.includes('/')) {
       const parentDir = path.posix.dirname(page.slug);
       const parentSec = ownGet(pagesBySlug, parentDir);
@@ -402,7 +420,7 @@ export function loadGuideIndexFromDir(
       }
     }
 
-    const crumbs: BreadcrumbItem[] = [{ label: config.siteName, href: '/' }];
+    const crumbs: BreadcrumbItem[] = [{ label: ui.homeLabel, href: homeHref }];
     if (page.slug !== '') {
       if (page.sectionSlug && page.sectionSlug !== page.slug) {
         const sec = ownGet(pagesBySlug, page.sectionSlug);
@@ -414,10 +432,9 @@ export function loadGuideIndexFromDir(
     }
     page.breadcrumbs = crumbs;
 
-    page.html = hydrateGuideHtml(page.html, page, pagesBySlug);
+    page.html = hydrateGuideHtml(page.html, page, pagesBySlug, locale);
   }
 
-  // Build search documents for visible ordered pages only
   const searchDocs: SearchDocument[] = [];
   for (const slug of orderedSlugs) {
     const page = ownGet(pagesBySlug, slug);
@@ -443,13 +460,61 @@ export function loadGuideIndexFromDir(
   const totalSections = navGroups.reduce((acc, g) => acc + g.sections.length, 0);
 
   return {
-    config,
+    locale,
     pagesBySlug,
     orderedSlugs,
     navGroups,
     searchDocs,
     totalPages: orderedSlugs.length,
     totalSections,
+  };
+}
+
+export function loadGuideIndexFromDir(
+  contentDir: string,
+  meta: { repo: string; branch: string; commit: string | null; assetsDir?: string }
+): GuideIndex {
+  const config = loadGuideConfig(contentDir, meta.repo, meta.branch);
+  const assetsDir = meta.assetsDir || path.join(process.cwd(), 'public', 'guide-assets');
+
+  const assetExists = (relPath: string): boolean => {
+    const inAssets = safeResolveInside(assetsDir, relPath);
+    if (inAssets && fs.existsSync(inAssets)) return true;
+    const inContent = safeResolveInside(contentDir, relPath);
+    if (inContent && fs.existsSync(inContent)) return true;
+    return false;
+  };
+
+  const enIndex = buildLocaleIndex(contentDir, 'en', config, assetExists);
+  const ruDir = path.join(contentDir, 'ru');
+  const ruIndex = fs.existsSync(ruDir)
+    ? buildLocaleIndex(ruDir, 'ru', config, assetExists)
+    : {
+        locale: 'ru' as const,
+        pagesBySlug: Object.create(null) as Record<string, GuidePage>,
+        orderedSlugs: [],
+        navGroups: [],
+        searchDocs: [],
+        totalPages: 0,
+        totalSections: 0,
+      };
+
+  const locales: GuideLocale[] = ruIndex.totalPages > 0 ? ['en', 'ru'] : ['en'];
+
+  return {
+    config,
+    defaultLocale: 'en',
+    locales,
+    byLocale: {
+      en: enIndex,
+      ru: ruIndex,
+    },
+    pagesBySlug: enIndex.pagesBySlug,
+    orderedSlugs: enIndex.orderedSlugs,
+    navGroups: enIndex.navGroups,
+    searchDocs: enIndex.searchDocs,
+    totalPages: enIndex.totalPages,
+    totalSections: enIndex.totalSections,
     sourceRepo: meta.repo,
     sourceBranch: meta.branch,
     sourceCommit: meta.commit,

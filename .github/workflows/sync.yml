@@ -1,0 +1,66 @@
+name: Auto Deploy
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Redeploy even if guide content has not changed'
+        type: boolean
+        default: false
+
+concurrency:
+  group: auto-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            guide-source.json
+            scripts/check-sources.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Read latest guide content commit
+        id: sources
+        run: |
+          node scripts/check-sources.mjs > guide-source-state.json
+          cat guide-source-state.json
+          echo "fingerprint=$(node -p "require('./guide-source-state.json').fingerprint")" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether this commit was already deployed
+        id: last
+        uses: actions/cache/restore@v4
+        with:
+          path: guide-source-state.json
+          key: guide-content-${{ steps.sources.outputs.fingerprint }}
+          lookup-only: true
+
+      - name: Trigger Vercel deploy
+        id: deploy
+        if: steps.last.outputs.cache-hit != 'true' || inputs.force == true
+        env:
+          HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK_URL" ]; then
+            echo "::warning::VERCEL_DEPLOY_HOOK secret is not configured; nothing was deployed."
+            exit 0
+          fi
+          echo "Guide content changed (or forced) - triggering Vercel deploy."
+          curl -fsSL --retry 3 --retry-delay 5 -X POST "$HOOK_URL"
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Remember deployed state
+        if: steps.deploy.outputs.deployed == 'true' && steps.last.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: guide-source-state.json
+          key: guide-content-${{ steps.sources.outputs.fingerprint }}

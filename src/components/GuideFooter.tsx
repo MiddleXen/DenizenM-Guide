@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import { BookOpen, Braces, Terminal } from 'lucide-react';
 import type { GuideConfig } from '@/lib/guide-types';
+import { getUiStrings, type GuideLocale } from '@/lib/i18n';
 
 function GithubIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
@@ -26,10 +27,15 @@ function DiscordIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
 interface GuideFooterProps {
   config: GuideConfig;
   sourceCommit: string | null;
+  locale?: GuideLocale;
 }
 
-export function GuideFooter({ config, sourceCommit }: GuideFooterProps) {
+export function GuideFooter({ config, sourceCommit, locale = 'en' }: GuideFooterProps) {
+  const ui = getUiStrings(locale);
   const githubContentUrl = `https://github.com/${config.githubRepo}`;
+  const searchHref = locale === 'ru' ? '/ru/search' : '/search';
+  const searchApiHref = `/api/search?q=task&lang=${locale}`;
+
   return (
     <footer className="mt-10 pt-6 border-t border-[var(--row-border)] text-xs text-[var(--text-muted)]">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -38,7 +44,8 @@ export function GuideFooter({ config, sourceCommit }: GuideFooterProps) {
             {config.brandPrefix} <span className="text-[var(--accent-primary)]">{config.brandAccent}</span>
           </div>
           <p className="text-[11px] opacity-80 leading-relaxed">
-            Markdown guides synced from{' '}
+            {ui.footerLicense}
+            {' · '}
             <a
               href={githubContentUrl}
               target="_blank"
@@ -50,7 +57,6 @@ export function GuideFooter({ config, sourceCommit }: GuideFooterProps) {
             {sourceCommit ? (
               <span className="font-mono ml-1 opacity-80">({sourceCommit.slice(0, 7)})</span>
             ) : null}
-            . Base guide content &copy; The DenizenScript Team (MIT).
           </p>
         </div>
 
@@ -80,23 +86,23 @@ export function GuideFooter({ config, sourceCommit }: GuideFooterProps) {
             className="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[var(--text-page)] transition-colors"
           >
             <GithubIcon />
-            <span>Guides Repo</span>
+            <span>{ui.footerGuidesRepo}</span>
           </a>
           <Link
-            href="/search"
+            href={searchHref}
             className="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>Search</span>
+            <span>{ui.footerSearch}</span>
           </Link>
           <a
-            href="/api/search?q=task"
+            href={searchApiHref}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors"
           >
             <Braces className="w-3.5 h-3.5" />
-            <span>Search API</span>
+            <span>{ui.footerSearchApi}</span>
           </a>
         </div>
       </div>
