@@ -99,9 +99,15 @@ async function downloadBoundedToFile(res: Response, destPath: string, maxBytes: 
   }
   const reader = res.body.getReader();
   const ws = fs.createWriteStream(destPath, { mode: 0o600 });
+  let streamErr: Error | null = null;
+  ws.on('error', (err) => {
+    streamErr = err;
+  });
+
   let total = 0;
   try {
     while (true) {
+      if (streamErr) throw streamErr;
       const { done, value } = await reader.read();
       if (done) break;
       if (!value) continue;
@@ -112,14 +118,32 @@ async function downloadBoundedToFile(res: Response, destPath: string, maxBytes: 
       }
       if (!ws.write(value)) {
         await new Promise<void>((resolve, reject) => {
-          ws.once('drain', resolve);
-          ws.once('error', reject);
+          const onDrain = () => {
+            ws.off('error', onError);
+            resolve();
+          };
+          const onError = (err: Error) => {
+            ws.off('drain', onDrain);
+            reject(err);
+          };
+          ws.once('drain', onDrain);
+          ws.once('error', onError);
         });
       }
     }
+    if (streamErr) throw streamErr;
     await new Promise<void>((resolve, reject) => {
-      ws.end(() => resolve());
-      ws.once('error', reject);
+      const onFinish = () => {
+        ws.off('error', onError);
+        resolve();
+      };
+      const onError = (err: Error) => {
+        ws.off('finish', onFinish);
+        reject(err);
+      };
+      ws.once('finish', onFinish);
+      ws.once('error', onError);
+      ws.end();
     });
   } catch (err) {
     ws.destroy();
