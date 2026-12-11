@@ -26,7 +26,7 @@ import {
   resolveMarkdownImageSrc,
   stripToctreeHtml,
 } from '../src/lib/markdown';
-import { searchGuides } from '../src/lib/search';
+import { pickSelectedSearchResult, searchGuides, stepSearchHighlight } from '../src/lib/search';
 import { decodeHashId, pickActiveHeadingId } from '../src/lib/toc-scrollspy';
 import {
   normalizeGuideSlug,
@@ -449,10 +449,36 @@ test('searchGuides handles English, Russian, bidirectional layout fallback, empt
   assert.equal(ruSlipBuiltIn.effectiveQuery, 'флаги');
   assert.equal(ruSlipBuiltIn.results[0].href, '/ru/guides/basics/flags');
 
-  // Real total count must not be clamped to limit
+  // Real total count must not be clamped to limit, and high limit=100 returns all matches without dead-end truncation
   const limited = searchGuides(index, 'script', 3, 'en');
   assert.equal(limited.results.length, 3);
   assert.ok(limited.total > 3, `Expected total > 3 for 'script', got ${limited.total}`);
+
+  const allEnScripts = searchGuides(index, 'script', 100, 'en');
+  assert.equal(allEnScripts.results.length, allEnScripts.total);
+  assert.ok(allEnScripts.total > 30, `Expected >30 matches for 'script', got ${allEnScripts.total}`);
+
+  const allRuScripts = searchGuides(index, 'скрипт', 100, 'ru');
+  assert.equal(allRuScripts.results.length, allRuScripts.total);
+  assert.ok(allRuScripts.total > 30, `Expected >30 matches for 'скрипт', got ${allRuScripts.total}`);
+
+  // Sidebar search selection & keyboard stepping helpers guard against stale results & out-of-bounds activeIndex
+  const sampleItems = ['first', 'second', 'third'];
+  assert.equal(pickSelectedSearchResult(sampleItems, -1, false), 'first');
+  assert.equal(pickSelectedSearchResult(sampleItems, 1, false), 'second');
+  assert.equal(pickSelectedSearchResult(sampleItems, 5, false), 'first'); // out-of-bounds after locale switch falls back to top match
+  assert.equal(pickSelectedSearchResult(sampleItems, 0, true), null); // stale results never trigger navigation
+  assert.equal(pickSelectedSearchResult([], 0, false), null);
+
+  assert.equal(stepSearchHighlight(-1, 'next', 3, false), 0);
+  assert.equal(stepSearchHighlight(0, 'next', 3, false), 1);
+  assert.equal(stepSearchHighlight(2, 'next', 3, false), 2);
+  assert.equal(stepSearchHighlight(2, 'prev', 3, false), 1);
+  assert.equal(stepSearchHighlight(0, 'prev', 3, false), -1);
+  assert.equal(stepSearchHighlight(-1, 'prev', 3, false), -1);
+  assert.equal(stepSearchHighlight(5, 'prev', 2, false), 1); // out-of-bounds clamps cleanly
+  assert.equal(stepSearchHighlight(1, 'next', 3, true), -1); // stale results reset highlight
+  assert.equal(stepSearchHighlight(0, 'next', 0, false), -1);
 
   // Auto-discovery + nested subsections + hidden pages + orphan pages + Cyrillic slugs & layout fallback
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'denizenm-guide-test-'));
@@ -713,6 +739,8 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.doesNotMatch(homeOverviewSrc, /\/search|searchGuides/);
   assert.match(homeOverviewSrc, /home-about-guide/);
   assert.match(homeOverviewSrc, /computeSpecialSectionSpans/);
+  assert.doesNotMatch(homeOverviewSrc, /sm:grid-cols-2 lg:grid-cols-3/);
+  assert.match(homeOverviewSrc, /xl:grid-cols-3/);
 
   const sectionOverviewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SectionOverview.tsx'), 'utf8');
   assert.doesNotMatch(sectionOverviewSrc, /<MetaLink\b/);
@@ -747,6 +775,10 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
 
   const sidebarSearchSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SidebarSearch.tsx'), 'utf8');
   assert.match(sidebarSearchSrc, /\/api\/search\?/);
+  assert.match(sidebarSearchSrc, /limit=100/);
+  assert.match(sidebarSearchSrc, /pickSelectedSearchResult/);
+  assert.match(sidebarSearchSrc, /stepSearchHighlight/);
+  assert.match(sidebarSearchSrc, /enterKeyHint="search"/);
   assert.match(sidebarSearchSrc, /max-h-\[42dvh\]/);
   assert.match(sidebarSearchSrc, /e\.preventDefault\(\);\s*e\.stopPropagation\(\);/);
   assert.doesNotMatch(sidebarSearchSrc, /['"]\/(?:ru\/)?search['"]/);
@@ -754,6 +786,7 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   const layoutSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/layout.tsx'), 'utf8');
   assert.match(layoutSrc, /denizenm_sidebar_collapsed/);
   assert.doesNotMatch(layoutSrc, /#020303/);
+  assert.match(layoutSrc, /color:\s*'#141619'/);
 
   const footerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideFooter.tsx'), 'utf8');
   assert.doesNotMatch(footerSrc, /\/api\/search|footerSearch|footerSearchApi/);
@@ -770,13 +803,19 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(cssSrc, /\.guide-prose :not\(pre\) > code[\s\S]*?overflow-wrap:\s*anywhere/);
   assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
   assert.doesNotMatch(cssSrc, /--bg-page:\s*#020303/);
-  assert.match(cssSrc, /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--bg-page:\s*#0b0c0d/);
+  assert.match(cssSrc, /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--bg-page:\s*#141619/);
+  assert.match(cssSrc, /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--btn-accent-bg:\s*#047857[\s\S]*?--btn-accent-hover:\s*#05825a/);
+  assert.match(cssSrc, /html\.theme-black\s+::-webkit-scrollbar-thumb/);
   assert.match(cssSrc, /html\.dark,\s*\.dark\s*\{[\s\S]*?--bg-page:\s*#06090b/);
 
   assert.equal(getUiStrings('en').themeBlack, 'Dark');
   assert.equal(getUiStrings('ru').themeBlack, 'Тёмная');
   assert.equal(getUiStrings('en').themeDark, 'Emerald');
   assert.equal(getUiStrings('ru').themeDark, 'Изумруд');
+  assert.equal(getUiStrings('en').shownOfMatches(100, 121), 'Showing 100 of 121 pages');
+  assert.equal(getUiStrings('ru').shownOfMatches(100, 121), 'Показано 100 из 121');
+  assert.ok(getUiStrings('en').searchError.length > 0);
+  assert.ok(getUiStrings('ru').searchError.length > 0);
 });
 
 test('overview builders, introHtml stripping, clean descriptions, and RU pluralization handle edge cases', () => {

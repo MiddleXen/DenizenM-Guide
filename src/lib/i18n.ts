@@ -36,9 +36,11 @@ export interface GuideUiStrings {
   searchAriaLabel: string;
   searchClear: string;
   searching: string;
+  searchError: string;
   noSearchResults: (q: string) => string;
   layoutCorrectedPrefix: string;
   foundMatches: (total: number) => string;
+  shownOfMatches: (shown: number, total: number) => string;
   metaDocsTitle: string;
   onThisPage: string;
   previous: string;
@@ -124,9 +126,11 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     searchAriaLabel: 'Search docs',
     searchClear: 'Clear search',
     searching: 'Searching guides...',
+    searchError: 'Search is temporarily unavailable. Try again.',
     noSearchResults: (q) => `No guide pages matching “${q}”`,
     layoutCorrectedPrefix: 'Showing results for',
     foundMatches: (total) => (total === 1 ? 'page' : 'pages'),
+    shownOfMatches: (shown, total) => `Showing ${shown} of ${total} pages`,
     metaDocsTitle: 'DenizenM Meta Documentation',
     onThisPage: 'On This Page',
     previous: 'Previous',
@@ -202,9 +206,11 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     searchAriaLabel: 'Поиск по гайдам',
     searchClear: 'Очистить поиск',
     searching: 'Поиск...',
+    searchError: 'Поиск временно недоступен. Попробуйте ещё раз.',
     noSearchResults: (q) => `Ничего не найдено по запросу «${q}»`,
     layoutCorrectedPrefix: 'Показаны результаты для',
     foundMatches: (total) => ruPlural(total, 'страница', 'страницы', 'страниц'),
+    shownOfMatches: (shown, total) => `Показано ${shown} из ${total}`,
     metaDocsTitle: 'Документация DenizenM Meta',
     onThisPage: 'На этой странице',
     previous: 'Назад',

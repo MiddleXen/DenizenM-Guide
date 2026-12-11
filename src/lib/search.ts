@@ -111,6 +111,33 @@ function runSearchPass(
   return { total: scored.length, results: scored.slice(0, limit) };
 }
 
+export function pickSelectedSearchResult<T>(
+  results: readonly T[],
+  activeIndex: number,
+  isStale: boolean
+): T | null {
+  if (isStale || results.length === 0) return null;
+  if (activeIndex >= 0 && activeIndex < results.length) {
+    return results[activeIndex];
+  }
+  return results[0];
+}
+
+export function stepSearchHighlight(
+  currentIndex: number,
+  direction: 'next' | 'prev',
+  count: number,
+  isStale: boolean
+): number {
+  if (isStale || count <= 0) return -1;
+  if (direction === 'next') {
+    if (currentIndex < 0) return 0;
+    return Math.min(currentIndex + 1, count - 1);
+  }
+  if (currentIndex <= 0) return -1;
+  return Math.min(currentIndex, count) - 1;
+}
+
 /**
  * Full-text guide search across titles, headings, sections, and content.
  * Supports Russian and English natively; if a query yields 0 direct hits,
@@ -124,7 +151,7 @@ export function searchGuides(
   locale: GuideLocale = 'en'
 ): SearchResponse {
   const query = rawQuery.trim().slice(0, 160);
-  const clampedLimit = Math.min(Math.max(1, limit), 60);
+  const clampedLimit = Math.min(Math.max(1, limit), 100);
   const localeDocs = index.byLocale?.[locale]?.searchDocs;
   const docs = localeDocs && localeDocs.length > 0 ? localeDocs : index.searchDocs;
 
