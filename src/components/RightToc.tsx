@@ -169,7 +169,7 @@ export function RightToc({ headings, title, minHeadingLevel }: RightTocProps) {
     <aside
       ref={asideRef}
       aria-label={title}
-      className="hidden xl:block w-[232px] flex-shrink-0 sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto overflow-x-hidden guide-sidebar-scroll"
+      className="hidden xl:block w-[232px] flex-shrink-0 sticky top-[5.25rem] max-h-[calc(100vh-6.75rem)] overflow-y-auto overflow-x-hidden guide-sidebar-scroll"
     >
       <div className="border-l border-[var(--row-border)]">
         <div className="pl-3.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)] mb-2">

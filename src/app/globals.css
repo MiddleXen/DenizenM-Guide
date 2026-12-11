@@ -293,8 +293,7 @@
 }
 
 /* Desktop Collapsible Sidebar (zero-FOUC via html[data-sidebar-collapsed="true"]) */
-.guide-sidebar-expand-btn,
-.guide-sidebar-divider {
+.guide-sidebar-expand-btn {
   display: none;
 }
 
@@ -322,12 +321,12 @@
     max-width: 1320px;
   }
 
-  html[data-sidebar-collapsed="true"] .guide-sidebar-expand-btn {
-    display: inline-flex;
+  html[data-sidebar-collapsed="true"] .guide-topbar-inner {
+    padding-left: clamp(2.5rem, 3.5rem + 660px - 50vw, 3.5rem);
   }
 
-  html[data-sidebar-collapsed="true"] .guide-sidebar-divider {
-    display: inline-block;
+  html[data-sidebar-collapsed="true"] .guide-sidebar-expand-btn {
+    display: inline-flex;
   }
 
   html.sidebar-animating .guide-desktop-sidebar {
@@ -338,7 +337,8 @@
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
   }
 
-  html.sidebar-animating .guide-main-wrap {
+  html.sidebar-animating .guide-main-wrap,
+  html.sidebar-animating .guide-topbar-inner {
     transition: padding-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
@@ -352,7 +352,8 @@
 
   html.sidebar-animating .guide-desktop-sidebar,
   html.sidebar-animating[data-sidebar-collapsed="true"] .guide-desktop-sidebar,
-  html.sidebar-animating .guide-main-wrap {
+  html.sidebar-animating .guide-main-wrap,
+  html.sidebar-animating .guide-topbar-inner {
     transition: none;
   }
 }

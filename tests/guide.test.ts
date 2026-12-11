@@ -725,13 +725,20 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(rightTocSrc, /wrap-anywhere/);
   assert.doesNotMatch(rightTocSrc, /break-words\s+\[overflow-wrap:anywhere\]/);
   assert.match(rightTocSrc, /e\.metaKey\s*\|\|\s*e\.ctrlKey/);
+  assert.match(rightTocSrc, /sticky top-\[5\.25rem\]/);
+  assert.match(rightTocSrc, /max-h-\[calc\(100vh-6\.75rem\)\]/);
 
   const pageViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuidePageView.tsx'), 'utf8');
   assert.match(pageViewSrc, /<RightToc[\s\S]*key=/);
   assert.doesNotMatch(pageViewSrc, /<MetaLink\b/);
   assert.match(pageViewSrc, /<HomeOverview\b/);
   assert.match(pageViewSrc, /<SectionOverview\b/);
-  assert.match(pageViewSrc, /<DesktopSidebarExpandButton\b/);
+  assert.doesNotMatch(pageViewSrc, /DesktopSidebarExpandButton/);
+  assert.match(pageViewSrc, /lg:sticky lg:top-0 lg:z-30/);
+  assert.match(pageViewSrc, /lg:bg-\[var\(--header-bg\)\]/);
+  assert.match(pageViewSrc, /lg:backdrop-blur-md/);
+  assert.match(pageViewSrc, /guide-topbar-inner/);
+  assert.match(pageViewSrc, /lg:flex-nowrap/);
   assert.match(pageViewSrc, /guide-page-container/);
 
   const homeOverviewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/HomeOverview.tsx'), 'utf8');
@@ -751,7 +758,7 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.equal(fs.existsSync(path.join(process.cwd(), 'src/components/SearchPageView.tsx')), false);
 
   const notFoundSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/not-found.tsx'), 'utf8');
-  assert.doesNotMatch(notFoundSrc, /\/search|searchGuides/);
+  assert.doesNotMatch(notFoundSrc, /\/search|searchGuides|DesktopSidebarExpandButton/);
 
   const nextConfigSrc = fs.readFileSync(path.join(process.cwd(), 'next.config.mjs'), 'utf8');
   assert.doesNotMatch(nextConfigSrc, /search\.html|destination:\s*['"]\/(?:ru\/)?search['"]/);
@@ -767,7 +774,8 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(shellSrc, /mq\.addListener\(/);
   assert.match(shellSrc, /mq\.removeListener\(/);
   assert.match(shellSrc, /inert=\{desktopCollapsed/);
-  assert.match(shellSrc, /left-0 z-40/);
+  assert.match(shellSrc, /guide-sidebar-expand-btn fixed top-2 left-0 z-40/);
+  assert.doesNotMatch(shellSrc, /fab-bottom|scrolledPastTop|DesktopSidebarExpandButton/);
   assert.match(shellSrc, /handleDrawerTouchStart/);
   assert.doesNotMatch(shellSrc, /<Home\b/);
   assert.doesNotMatch(shellSrc, /truncate flex items-center/);
@@ -800,6 +808,9 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(cssSrc, /"calt"\s*0/);
   assert.match(cssSrc, /data-sidebar-collapsed="true"/);
   assert.match(cssSrc, /guide-page-container/);
+  assert.match(cssSrc, /html\[data-sidebar-collapsed="true"\] \.guide-topbar-inner/);
+  assert.match(cssSrc, /html\[data-sidebar-collapsed="true"\] \.guide-sidebar-expand-btn/);
+  assert.doesNotMatch(cssSrc, /\.guide-sidebar-divider/);
   assert.match(cssSrc, /\.guide-prose :not\(pre\) > code[\s\S]*?overflow-wrap:\s*anywhere/);
   assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
   assert.doesNotMatch(cssSrc, /--bg-page:\s*(?:#020303|#141619)/);
