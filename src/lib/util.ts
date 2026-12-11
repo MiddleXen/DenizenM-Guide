@@ -108,18 +108,30 @@ export function safeResolveInside(rootDir: string, relPath: string): string | nu
   return null;
 }
 
-/** Strips basic Markdown inline formatting for clean plain-text excerpts and headings. */
+/** Strips basic Markdown inline formatting for clean plain-text excerpts and headings, preserving Denizen `<tag>` syntax and snake_case identifiers. */
 export function stripInlineMarkdown(md: string): string {
-  return md
+  const codeSpans: string[] = [];
+  const withCodePlaceholders = md
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<[^>]+>/g, '')
+    .replace(/`([^`]+)`/g, (_match, inner: string) => {
+      const idx = codeSpans.length;
+      codeSpans.push(inner);
+      return `\u0000CODE${idx}\u0000`;
+    });
+
+  const stripped = withCodePlaceholders
+    // Strip real HTML tags only — preserve Denizen tags like <player.name>, <[def]>, <^npc>
+    .replace(/<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^>]*)?\/?>/g, '')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
-    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .replace(/\*(?!\s)(.+?)(?<!\s)\*/g, '$1')
+    .replace(/(?<![\p{L}\p{N}])_(?!\s)(.+?)(?<!\s)_(?![\p{L}\p{N}])/gu, '$1')
     .replace(/~~(.*?)~~/g, '$1')
-    .replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1')
+    .replace(/\\([\\`*_{}[\]()#+\-.!])/g, '$1');
+
+  return stripped
+    .replace(/\u0000CODE(\d+)\u0000/g, (_match, idx: string) => codeSpans[Number(idx)] ?? '')
     .replace(/\s+/g, ' ')
     .trim();
 }

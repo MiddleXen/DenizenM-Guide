@@ -27,7 +27,14 @@ import {
 } from '../src/lib/markdown';
 import { searchGuides } from '../src/lib/search';
 import { decodeHashId, pickActiveHeadingId } from '../src/lib/toc-scrollspy';
-import { normalizeGuideSlug, ownGet, safeResolveInside, slugToHref, slugifyHeading } from '../src/lib/util';
+import {
+  normalizeGuideSlug,
+  ownGet,
+  safeResolveInside,
+  slugToHref,
+  slugifyHeading,
+  stripInlineMarkdown,
+} from '../src/lib/util';
 import {
   _resetVercelHookStateForTests,
   ANY_DEPLOY_COOLDOWN_MS,
@@ -683,6 +690,8 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(sidebarNavSrc, /homeHref/);
   assert.match(sidebarNavSrc, /isMobile && hasChildren/);
   assert.match(sidebarNavSrc, /ui\.sectionOverview/);
+  assert.match(sidebarNavSrc, /highlightParentExact/);
+  assert.match(sidebarNavSrc, /scrollIntoView/);
 
   const rightTocSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/RightToc.tsx'), 'utf8');
   assert.match(rightTocSrc, /wrap-anywhere/);
@@ -695,9 +704,11 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(pageViewSrc, /<HomeOverview\b/);
   assert.match(pageViewSrc, /<SectionOverview\b/);
   assert.match(pageViewSrc, /<DesktopSidebarExpandButton\b/);
+  assert.match(pageViewSrc, /guide-page-container/);
 
   const homeOverviewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/HomeOverview.tsx'), 'utf8');
   assert.doesNotMatch(homeOverviewSrc, /<MetaLink\b/);
+  assert.match(homeOverviewSrc, /home-about-guide/);
 
   const sectionOverviewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SectionOverview.tsx'), 'utf8');
   assert.doesNotMatch(sectionOverviewSrc, /<MetaLink\b/);
@@ -707,6 +718,7 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.doesNotMatch(searchHeaderSrc, /<MetaLink\b/);
   assert.match(searchViewSrc, /<MetaLink\b/);
   assert.match(searchViewSrc, /<DesktopSidebarExpandButton\b/);
+  assert.match(searchViewSrc, /autoFocus=\{!res\.query\}/);
 
   const shellSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideShell.tsx'), 'utf8');
   assert.match(shellSrc, /<MetaLink\b/);
@@ -714,7 +726,16 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(shellSrc, /PanelLeftOpen/);
   assert.match(shellSrc, /data-sidebar-collapsed/);
   assert.match(shellSrc, /document\.body\.style\.overflow = 'hidden'/);
+  assert.match(shellSrc, /matchMedia\('\(min-width: 1024px\)'\)/);
+  assert.match(shellSrc, /inert=\{desktopCollapsed/);
+  assert.match(shellSrc, /left-0 z-40/);
+  assert.match(shellSrc, /handleDrawerTouchStart/);
   assert.doesNotMatch(shellSrc, /<Home\b/);
+  assert.doesNotMatch(shellSrc, /truncate flex items-center/);
+
+  const sidebarSearchSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SidebarSearch.tsx'), 'utf8');
+  assert.match(sidebarSearchSrc, /max-h-\[42dvh\]/);
+  assert.match(sidebarSearchSrc, /e\.preventDefault\(\);\s*e\.stopPropagation\(\);/);
 
   const layoutSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/layout.tsx'), 'utf8');
   assert.match(layoutSrc, /denizenm_sidebar_collapsed/);
@@ -730,26 +751,44 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(cssSrc, /font-variant-ligatures:\s*none/);
   assert.match(cssSrc, /"calt"\s*0/);
   assert.match(cssSrc, /data-sidebar-collapsed="true"/);
+  assert.match(cssSrc, /guide-page-container/);
+  assert.match(cssSrc, /\.guide-prose :not\(pre\) > code[\s\S]*?overflow-wrap:\s*anywhere/);
   assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
 });
 
 test('overview builders, introHtml stripping, clean descriptions, and RU pluralization handle edge cases', () => {
-  // stripToctreeHtml removes toctree placeholders and immediately preceding toctree-only headings, preserving prose and real headings
+  // stripInlineMarkdown preserves Denizen tags and snake_case identifiers while stripping real HTML & Markdown
+  assert.equal(
+    stripInlineMarkdown('That `<player.name>` part and `<[a.b]>` with `list.filter_tag` and `list.sort_by_number`'),
+    'That <player.name> part and <[a.b]> with list.filter_tag and list.sort_by_number'
+  );
+  assert.equal(
+    stripInlineMarkdown('Теги `<^npc>` и `<^player>` <span class="parens">(note)</span> **bold** _italic_'),
+    'Теги <^npc> и <^player> (note) bold italic'
+  );
+
+  // stripToctreeHtml removes toctree placeholders, preceding toctree-only headings, and standalone TODO paragraphs
   const stripped = stripToctreeHtml(
-    '<p>Intro text.</p>\n<h2 id="notes">Keep Me</h2>\n<p>Body paragraph.</p>\n<h2 id="contents">Contents:</h2>\n<!--TOCTREE:0-->\n<h2 id="special">Special</h2>\n<!--TOCTREE:1-->\n<p>Closing note.</p>'
+    '<p>Intro text.</p>\n<p><strong>TODO: Warning placeholder</strong></p>\n<h2 id="notes">Keep Me</h2>\n<p>Body paragraph.</p>\n<h2 id="contents">Contents:</h2>\n<!--TOCTREE:0-->\n<h2 id="special">Special</h2>\n<!--TOCTREE:1-->\n<p>Closing note.</p>'
   );
   assert.match(stripped, /Intro text\./);
   assert.match(stripped, /Keep Me/);
   assert.match(stripped, /Body paragraph\./);
   assert.match(stripped, /Closing note\./);
+  assert.doesNotMatch(stripped, /TODO:/);
   assert.doesNotMatch(stripped, /Contents:/);
   assert.doesNotMatch(stripped, /Special/);
   assert.doesNotMatch(stripped, /<!--TOCTREE:/);
 
-  // Description extraction skips headings and TODO notes
+  // Description extraction skips headings and TODO notes (including TODO-only pages without falling back to TODO plainText)
   const mdWithHeading = '# Title\n\n### Heading Text\n\nTODO: internal note.\n\nActual clean summary paragraph here.\n';
   const parsed = parseMarkdownDocument(mdWithHeading, 'guides/test/sample.md', DEFAULT_GUIDE_CONFIG);
   assert.equal(parsed.description, 'Actual clean summary paragraph here.');
+
+  const todoOnly = '# Advanced\n\n**TODO: Warning about learning basics.**\n';
+  const parsedTodo = parseMarkdownDocument(todoOnly, 'guides/test/todo.md', DEFAULT_GUIDE_CONFIG);
+  assert.equal(parsedTodo.description, '');
+  assert.equal(stripToctreeHtml(parsedTodo.htmlWithPlaceholders), '');
 
   // cleanOverviewDescription filters raw TODO boilerplate
   assert.equal(cleanOverviewDescription('TODO: Write-up here'), '');
@@ -795,23 +834,42 @@ test('overview builders, introHtml stripping, clean descriptions, and RU plurali
     assert.equal(groups[0].sections[6].chapterNumber, 7);
     assert.equal(groups[1].sections[0].chapterNumber, undefined);
 
-    // Every section index builds a valid overview with non-empty items and zero TODO descriptions
+    // Every section index builds a valid overview with non-empty items, zero TODO leaks, and zero mangled backticks
     for (const group of groups) {
       for (const sec of group.sections) {
         const secOverview = buildSectionOverview(loc, sec.slug);
         assert.ok(secOverview, `Missing section overview for ${locale}:${sec.slug}`);
         assert.ok(secOverview.items.length > 0, `Empty items for ${locale}:${sec.slug}`);
         assert.doesNotMatch(secOverview.description, /^TODO\b/i);
+        assert.doesNotMatch(secOverview.description, /`/);
+        const secPage = ownGet(loc.pagesBySlug, sec.slug);
+        assert.ok(secPage);
+        assert.doesNotMatch(secPage.description, /^TODO\b/i);
+        assert.doesNotMatch(secPage.introHtml, /\bTODO\s*:/i);
         for (const item of secOverview.items) {
           assert.doesNotMatch(item.description, /^TODO\b/i);
+          assert.doesNotMatch(item.description, /`/);
         }
       }
     }
 
-    // Empty-intro section (npcs) has empty introHtml so no blank prose gap renders
+    // Zero mangled backticks in any heading across all pages
+    for (const page of Object.values(loc.pagesBySlug)) {
+      for (const h of page.headings) {
+        assert.doesNotMatch(h.text, /`/, `Stray backtick in heading on ${locale}:${page.slug}: ${h.text}`);
+      }
+    }
+
+    // Empty-intro and TODO-only sections have empty introHtml so no blank prose gap or raw TODO renders
     const npcs = ownGet(loc.pagesBySlug, 'guides/npcs');
     assert.ok(npcs);
     assert.equal(npcs.introHtml, '');
+    if (locale === 'en') {
+      const adv = ownGet(loc.pagesBySlug, 'guides/advanced');
+      assert.ok(adv);
+      assert.equal(adv.introHtml, '');
+      assert.equal(adv.description, '');
+    }
   }
 });
 

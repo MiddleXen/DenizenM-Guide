@@ -739,8 +739,9 @@ export function parseMarkdownDocument(
   const plainText = plainChunks.join(' ').replace(/\s+/g, ' ').trim();
   const words = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
   const readingTimeMinutes = Math.max(1, Math.round(words / 210));
+  const fallbackPlain = /^TODO\b/i.test(plainText) ? '' : plainText;
   const descriptionSource =
-    paragraphChunks.length > 0 ? paragraphChunks.slice(0, 2).join(' ') : plainText;
+    paragraphChunks.length > 0 ? paragraphChunks.slice(0, 2).join(' ') : fallbackPlain;
   const description = frontmatter.description || extractDescriptionFromPlain(descriptionSource);
 
   return {
@@ -767,6 +768,11 @@ export function stripToctreeHtml(htmlWithPlaceholders: string): string {
     ''
   );
   html = html.replace(/<!--TOCTREE:\d+-->/g, '');
+  // Drop standalone internal author TODO placeholder paragraphs from overview headers
+  html = html.replace(
+    /<p>\s*(?:<(?:strong|em|b|i)>\s*)*TODO\b[\s\S]*?<\/p>/gi,
+    ''
+  );
   return html.trim();
 }
 

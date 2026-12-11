@@ -54,12 +54,14 @@ export function GuidePageView({
   const targetRuHref = ruHref || localizeHref(slugToHref(page.slug), 'ru');
 
   return (
-    <div className="flex-1 w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-4 sm:py-7 flex flex-col">
-      {/* Top Breadcrumbs + Actions Bar */}
+    <div className="guide-page-container flex-1 w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-4 sm:py-7 flex flex-col">
+      {/* Top Breadcrumbs + Actions Bar (hidden on mobile Home where the top header already shows brand/lang/theme) */}
       <div
         role="navigation"
         aria-label="Page navigation"
-        className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-5 sm:pb-3.5 sm:mb-6 border-b border-[var(--table-border)]"
+        className={`${
+          page.slug === '' ? 'hidden lg:flex' : 'flex'
+        } flex-wrap items-center justify-between gap-3 pb-3 mb-5 sm:pb-3.5 sm:mb-6 border-b border-[var(--table-border)]`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <DesktopSidebarExpandButton locale={page.locale} />
@@ -86,7 +88,7 @@ export function GuidePageView({
                   </li>
                   <li className="min-w-0">
                     {isLast ? (
-                      <span className="font-semibold text-[var(--text-page)] truncate block max-w-[200px] sm:max-w-[440px]">
+                      <span className="font-semibold text-[var(--text-page)] truncate block max-w-full sm:max-w-[440px]">
                         {crumb.label}
                       </span>
                     ) : (
@@ -185,7 +187,7 @@ export function GuidePageView({
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                       {ui.previous}
                     </span>
-                    <span className="block text-sm font-display font-semibold text-[var(--text-page)] group-hover:text-[var(--accent-primary)] truncate transition-colors">
+                    <span className="block text-sm font-display font-semibold text-[var(--text-page)] group-hover:text-[var(--accent-primary)] line-clamp-2 sm:truncate transition-colors">
                       {page.prev.title}
                     </span>
                   </span>
@@ -205,7 +207,7 @@ export function GuidePageView({
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
                       {ui.next}
                     </span>
-                    <span className="block text-sm font-display font-semibold text-[var(--text-page)] group-hover:text-[var(--accent-primary)] truncate transition-colors">
+                    <span className="block text-sm font-display font-semibold text-[var(--text-page)] group-hover:text-[var(--accent-primary)] line-clamp-2 sm:truncate transition-colors">
                       {page.next.title}
                     </span>
                   </span>

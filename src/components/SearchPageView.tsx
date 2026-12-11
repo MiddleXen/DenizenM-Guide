@@ -27,7 +27,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
   const totalPages = index.byLocale[locale]?.totalPages || index.totalPages;
 
   return (
-    <div className="flex-1 w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7 flex flex-col">
+    <div className="guide-page-container flex-1 w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7 flex flex-col">
       {/* Top Breadcrumbs Bar */}
       <div
         role="navigation"
@@ -78,12 +78,12 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
               defaultValue={res.query}
               placeholder={ui.searchPageInputPlaceholder}
               aria-label={ui.searchAriaLabel}
-              autoFocus
+              autoFocus={!res.query}
               className="flex-1 min-w-0 px-3 py-1.5 bg-transparent text-base sm:text-sm text-[var(--text-page)] placeholder:text-[var(--text-muted)] placeholder:opacity-100 focus:outline-none"
             />
             <button
               type="submit"
-              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[var(--btn-accent-bg)] hover:bg-[var(--btn-accent-hover)] text-white cursor-pointer transition-colors"
+              className="px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold bg-[var(--btn-accent-bg)] hover:bg-[var(--btn-accent-hover)] text-white cursor-pointer transition-colors"
             >
               {ui.searchButton}
             </button>

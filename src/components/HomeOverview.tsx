@@ -7,6 +7,7 @@ import {
   Clock,
   Compass,
   GitPullRequest,
+  Info,
   Layers,
   Search,
   Wrench,
@@ -67,14 +68,8 @@ export function HomeOverview({
 
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 xl:gap-8 items-center">
           <div className="min-w-0">
-            <div className="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-full bg-[var(--code-bg)] border border-[var(--table-border)] text-[11px] font-mono text-[var(--text-muted)] mb-4">
+            <div className="inline-flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-full bg-[var(--code-bg)] border border-[var(--table-border)] text-[11px] font-mono text-[var(--text-muted)] mb-3.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] flex-shrink-0" />
-              <span className="font-semibold text-[var(--text-page)]">
-                {config.brandPrefix} {config.brandAccent}
-              </span>
-              <span aria-hidden="true" className="opacity-40">
-                /
-              </span>
               <span>{ui.pagesCountFull(totalPages)}</span>
               <span aria-hidden="true" className="opacity-40">
                 ·
@@ -86,7 +81,7 @@ export function HomeOverview({
               {page.title}
             </h1>
 
-            <p className="mt-3 text-sm sm:text-[15px] text-[var(--text-muted)] leading-relaxed max-w-2xl">
+            <p className="mt-2.5 text-sm sm:text-[15px] text-[var(--text-muted)] leading-relaxed max-w-2xl">
               {subtitle}
             </p>
 
@@ -119,7 +114,7 @@ export function HomeOverview({
             </div>
           </div>
 
-          {/* Authentic DenizenScript mini-preview (xl+) */}
+          {/* Authentic DenizenScript mini-preview (xl+) — lines sized to avoid horizontal scrollbars */}
           <div
             aria-hidden="true"
             className="hidden xl:block rounded-xl border border-[var(--code-border)] bg-[var(--code-bg)] overflow-hidden shadow-sm"
@@ -168,29 +163,17 @@ export function HomeOverview({
                 {'\n'}
                 {'    '}
                 <span className="script_normal">- </span>
-                <span className="script_command">playsound</span>
-                <span className="script_normal"> </span>
-                <span className="script_tag">&lt;player&gt;</span>
-                <span className="script_normal"> sound</span>
+                <span className="script_command">give</span>
+                <span className="script_normal"> diamond quantity</span>
                 <span className="script_colon">:</span>
-                <span className="script_normal">entity_experience_orb_pickup</span>
+                <span className="script_normal">1</span>
               </code>
             </pre>
           </div>
         </div>
-
-        {/* Preserved author intro & notes from index.md */}
-        {page.introHtml && (
-          <div className="mt-5 pt-4 border-t border-[var(--row-border)]">
-            <div
-              className="guide-prose guide-overview-prose"
-              dangerouslySetInnerHTML={{ __html: page.introHtml }}
-            />
-          </div>
-        )}
       </section>
 
-      {/* Primary Learning Path: Numbered Chapters */}
+      {/* Primary Learning Path: Connected Numbered Chapter Roadmap */}
       {primaryGroup && (
         <section aria-labelledby="home-primary-track">
           <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
@@ -210,79 +193,102 @@ export function HomeOverview({
             </span>
           </div>
 
-          <div className="space-y-3">
+          <ol className="relative space-y-3 sm:space-y-3.5">
             {primaryGroup.sections.map((section, idx) => {
               const num = String(section.chapterNumber ?? idx + 1).padStart(2, '0');
+              const isLast = idx === primaryGroup.sections.length - 1;
+              const hasDesc = Boolean(section.description);
               return (
-                <div
-                  key={section.slug}
-                  className="rounded-2xl border border-[var(--table-border)] bg-[var(--card-bg)] hover:border-[var(--table-border-hover)] shadow-[var(--card-shadow)] p-4 sm:p-5 transition-colors"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-4">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <Link
-                        href={section.href}
+                <li key={section.slug} className="relative sm:flex sm:items-stretch sm:gap-4">
+                  {/* Desktop/tablet timeline step rail */}
+                  <div className="hidden sm:flex flex-col items-center flex-shrink-0 w-9 pt-4">
+                    <Link
+                      href={section.href}
+                      aria-hidden="true"
+                      tabIndex={-1}
+                      className="w-9 h-9 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-primary)] font-mono text-xs font-bold inline-flex items-center justify-center flex-shrink-0 no-underline hover:no-underline shadow-xs"
+                    >
+                      {num}
+                    </Link>
+                    {!isLast && (
+                      <span
                         aria-hidden="true"
-                        tabIndex={-1}
-                        className="w-8 h-8 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-primary)] font-mono text-xs font-bold inline-flex items-center justify-center flex-shrink-0 mt-0.5 no-underline hover:no-underline"
-                      >
-                        {num}
-                      </Link>
-                      <div className="min-w-0">
+                        className="w-px flex-1 mt-2 -mb-4 bg-gradient-to-b from-[var(--accent-border)] via-[var(--table-border)] to-[var(--table-border)]"
+                      />
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-0 rounded-2xl border border-[var(--table-border)] bg-[var(--card-bg)] hover:border-[var(--table-border-hover)] shadow-[var(--card-shadow)] p-4 sm:p-5 transition-colors">
+                    <div
+                      className={`flex flex-col sm:flex-row justify-between gap-2.5 sm:gap-4 ${
+                        hasDesc ? 'sm:items-start' : 'sm:items-center'
+                      }`}
+                    >
+                      <div className={`flex gap-3 min-w-0 ${hasDesc ? 'items-start' : 'items-center'}`}>
                         <Link
                           href={section.href}
-                          className="group inline-flex items-center gap-1.5 font-display text-base sm:text-[17px] font-bold text-[var(--text-page)] hover:text-[var(--accent-primary)] leading-snug no-underline hover:no-underline transition-colors"
+                          aria-hidden="true"
+                          tabIndex={-1}
+                          className="sm:hidden w-8 h-8 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-primary)] font-mono text-xs font-bold inline-flex items-center justify-center flex-shrink-0 no-underline hover:no-underline"
                         >
-                          <span className="wrap-anywhere">{section.title}</span>
-                          <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-primary)] opacity-70 sm:opacity-0 sm:-translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all flex-shrink-0" />
+                          {num}
                         </Link>
-                        {section.description && (
-                          <p className="mt-1 text-xs sm:text-[13px] text-[var(--text-muted)] leading-relaxed line-clamp-2">
-                            {section.description}
-                          </p>
+                        <div className="min-w-0">
+                          <Link
+                            href={section.href}
+                            className="group inline-flex items-center gap-1.5 font-display text-base sm:text-[17px] font-bold text-[var(--text-page)] hover:text-[var(--accent-primary)] leading-snug no-underline hover:no-underline transition-colors"
+                          >
+                            <span className="wrap-anywhere">{section.title}</span>
+                            <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-primary)] opacity-70 sm:opacity-0 sm:-translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all flex-shrink-0" />
+                          </Link>
+                          {section.description && (
+                            <p className="mt-1 text-xs sm:text-[13px] text-[var(--text-muted)] leading-relaxed line-clamp-2">
+                              {section.description}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-shrink-0 pl-11 sm:pl-0">
+                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[var(--code-bg)] border border-[var(--row-border)] text-[var(--text-muted)]">
+                          {ui.lessonsCount(section.items.length)}
+                        </span>
+                        {section.totalReadingMinutes > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)]">
+                            <Clock className="w-3 h-3 opacity-70" />
+                            {ui.minShort(section.totalReadingMinutes)}
+                          </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 flex-shrink-0 pl-11 sm:pl-0">
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[var(--code-bg)] border border-[var(--row-border)] text-[var(--text-muted)]">
-                        {ui.lessonsCount(section.items.length)}
-                      </span>
-                      {section.totalReadingMinutes > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)]">
-                          <Clock className="w-3 h-3 opacity-70" />
-                          {ui.minShort(section.totalReadingMinutes)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {section.items.length > 0 && (
-                    <div className="mt-3.5 pt-3 border-t border-[var(--row-border)] sm:pl-11 flex flex-wrap gap-1.5">
-                      {section.items.map((item, itemIdx) => (
-                        <Link
-                          key={item.slug}
-                          href={item.href}
-                          prefetch={false}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-medium bg-[var(--primary-row-bg)] border border-[var(--row-border)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
-                        >
-                          <span className="font-mono text-[10px] opacity-55">
-                            {String(itemIdx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="wrap-anywhere">{item.title}</span>
-                          {item.badge && (
-                            <span className="text-[9.5px] font-mono font-semibold px-1 py-0.5 rounded bg-[var(--code-bg)] text-[var(--accent-primary)]">
-                              {item.badge}
+                    {section.items.length > 0 && (
+                      <div className="mt-3.5 pt-3 border-t border-[var(--row-border)] flex flex-wrap gap-1.5">
+                        {section.items.map((item, itemIdx) => (
+                          <Link
+                            key={item.slug}
+                            href={item.href}
+                            prefetch={false}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-medium bg-[var(--primary-row-bg)] border border-[var(--row-border)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
+                          >
+                            <span className="font-mono text-[10px] opacity-55">
+                              {String(itemIdx + 1).padStart(2, '0')}
                             </span>
-                          )}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                            <span className="wrap-anywhere">{item.title}</span>
+                            {item.badge && (
+                              <span className="text-[9.5px] font-mono font-semibold px-1 py-0.5 rounded bg-[var(--code-bg)] text-[var(--accent-primary)]">
+                                {item.badge}
+                              </span>
+                            )}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </li>
               );
             })}
-          </div>
+          </ol>
         </section>
       )}
 
@@ -322,8 +328,8 @@ export function HomeOverview({
                 >
                   <div className="p-4 sm:p-5 flex-1">
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <span className="w-8 h-8 rounded-lg bg-[var(--code-bg)] border border-[var(--table-border)] text-[var(--accent-primary)] inline-flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <div className={`flex gap-3 min-w-0 ${section.description ? 'items-start' : 'items-center'}`}>
+                        <span className="w-8 h-8 rounded-lg bg-[var(--code-bg)] border border-[var(--table-border)] text-[var(--accent-primary)] inline-flex items-center justify-center flex-shrink-0">
                           <Icon className="w-4 h-4" />
                         </span>
                         <div className="min-w-0">
@@ -368,6 +374,30 @@ export function HomeOverview({
           </div>
         </section>
       ))}
+
+      {/* Preserved author intro, notes & links from index.md in a dedicated compact note card */}
+      {page.introHtml && (
+        <section
+          aria-labelledby="home-about-guide"
+          className="rounded-2xl border border-[var(--table-border)] bg-[var(--card-bg)]/80 shadow-[var(--card-shadow)] p-4 sm:p-5"
+        >
+          <div className="flex items-center gap-2 mb-3">
+            <span className="w-6 h-6 rounded-md bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-primary)] inline-flex items-center justify-center flex-shrink-0">
+              <Info className="w-3.5 h-3.5" />
+            </span>
+            <h2
+              id="home-about-guide"
+              className="font-display text-xs font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]"
+            >
+              {ui.aboutThisGuide}
+            </h2>
+          </div>
+          <div
+            className="guide-prose guide-overview-prose"
+            dangerouslySetInnerHTML={{ __html: page.introHtml }}
+          />
+        </section>
+      )}
     </div>
   );
 }

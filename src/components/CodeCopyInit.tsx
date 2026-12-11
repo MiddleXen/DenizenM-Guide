@@ -188,11 +188,16 @@ export function CodeCopyInit() {
 
   useEffect(() => {
     if (!lightbox) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLightbox(null);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [lightbox]);
 
   if (!lightbox) return null;
@@ -209,7 +214,7 @@ export function CodeCopyInit() {
         type="button"
         onClick={() => setLightbox(null)}
         aria-label="Close image preview"
-        className="fixed top-4 right-4 w-10 h-10 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border)] text-[var(--text-page)] hover:border-[var(--accent-border)] hover:text-[var(--accent-primary)] inline-flex items-center justify-center cursor-pointer"
+        className="fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] w-10 h-10 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border)] text-[var(--text-page)] hover:border-[var(--accent-border)] hover:text-[var(--accent-primary)] inline-flex items-center justify-center cursor-pointer"
       >
         <X className="w-5 h-5" />
       </button>

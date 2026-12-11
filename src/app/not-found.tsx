@@ -14,7 +14,7 @@ export default function NotFound() {
   const searchHref = locale === 'ru' ? '/ru/search' : '/search';
 
   return (
-    <div className="flex-1 flex flex-col w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7">
+    <div className="guide-page-container flex-1 flex flex-col w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7">
       <div className="hidden lg:flex items-center">
         <DesktopSidebarExpandButton locale={locale} showDivider={false} />
       </div>

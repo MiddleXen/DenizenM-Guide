@@ -52,6 +52,7 @@ export function SidebarNav({
   const normalizedHome = normalizePath(homeHref);
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
   const activePath = optimisticPath ?? committedPath;
+  const navRef = useRef<HTMLElement>(null);
   const prefetchedRef = useRef<Set<string>>(new Set());
 
   const prefetchHref = useCallback(
@@ -124,10 +125,20 @@ export function SidebarNav({
     [committedPath, onNavigate]
   );
 
+  useEffect(() => {
+    if (!isMobile) return;
+    const navEl = navRef.current;
+    if (!navEl) return;
+    const activeEl = navEl.querySelector<HTMLElement>('[aria-current="page"]');
+    if (activeEl) {
+      activeEl.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
+    }
+  }, [isMobile]);
+
   const isHomeActive = activePath === normalizedHome;
 
   return (
-    <nav aria-label="Guide navigation" className="px-2.5 py-3 space-y-3.5 select-none">
+    <nav ref={navRef} aria-label={ui.navMenuLabel} className="px-2.5 py-3 space-y-3.5 select-none">
       {/* Dedicated Home link in the left sidebar */}
       <div className="pb-2.5 border-b border-[var(--row-border)]">
         <Link
@@ -164,8 +175,11 @@ export function SidebarNav({
               const isInsideSection = sectionContainsPath(section, activePath);
               const isOpen = Boolean(expanded[section.slug]);
               const hasChildren = section.items.length > 0;
+              // On mobile, when the section accordion is open, the child "Section overview" row carries the active accent pill;
+              // avoid double-highlighting both the header toggle and the overview link at the same time.
+              const highlightParentExact = isSectionExact && !(isMobile && hasChildren && isOpen);
 
-              const rowSurfaceClass = isSectionExact
+              const rowSurfaceClass = highlightParentExact
                 ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent-primary)]'
                 : isInsideSection
                   ? 'bg-[var(--card-bg)]/80 border-[var(--table-border)] text-[var(--text-page)]'
@@ -183,7 +197,7 @@ export function SidebarNav({
                     >
                       <span
                         className={`min-w-0 flex-1 text-[14px] leading-snug whitespace-normal wrap-anywhere ${
-                          isSectionExact
+                          highlightParentExact
                             ? 'font-semibold text-[var(--accent-primary)]'
                             : isInsideSection
                               ? 'font-semibold text-[var(--text-page)]'

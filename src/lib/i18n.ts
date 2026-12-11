@@ -101,6 +101,7 @@ export interface GuideUiStrings {
   otherPages: string;
   collapseSidebar: string;
   expandSidebar: string;
+  navMenuLabel: string;
   openNavMenu: string;
   closeNavMenu: string;
   sectionOverview: string;
@@ -109,6 +110,7 @@ export interface GuideUiStrings {
   startLearning: string;
   readBackground: string;
   startSection: string;
+  aboutThisGuide: string;
   lessonsCount: (count: number) => string;
   sectionsCount: (count: number) => string;
   pagesCountFull: (count: number) => string;
@@ -201,6 +203,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     otherPages: 'Other Pages',
     collapseSidebar: 'Collapse sidebar',
     expandSidebar: 'Show sidebar',
+    navMenuLabel: 'Guide navigation',
     openNavMenu: 'Open navigation menu',
     closeNavMenu: 'Close navigation menu',
     sectionOverview: 'Section overview',
@@ -209,6 +212,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     startLearning: 'Start Learning',
     readBackground: 'Background',
     startSection: 'Start section',
+    aboutThisGuide: 'About this guide',
     lessonsCount: (count) => (count === 1 ? '1 guide' : `${count} guides`),
     sectionsCount: (count) => (count === 1 ? '1 section' : `${count} sections`),
     pagesCountFull: (count) => (count === 1 ? '1 page' : `${count} pages`),
@@ -291,6 +295,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     otherPages: 'Прочее',
     collapseSidebar: 'Свернуть панель',
     expandSidebar: 'Показать панель',
+    navMenuLabel: 'Навигация по руководству',
     openNavMenu: 'Открыть меню навигации',
     closeNavMenu: 'Закрыть меню навигации',
     sectionOverview: 'Обзор раздела',
@@ -299,6 +304,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     startLearning: 'Начать обучение',
     readBackground: 'Общие сведения',
     startSection: 'Начать раздел',
+    aboutThisGuide: 'О руководстве',
     lessonsCount: (count) => `${count} ${ruPlural(count, 'гайд', 'гайда', 'гайдов')}`,
     sectionsCount: (count) => `${count} ${ruPlural(count, 'раздел', 'раздела', 'разделов')}`,
     pagesCountFull: (count) => `${count} ${ruPlural(count, 'страница', 'страницы', 'страниц')}`,

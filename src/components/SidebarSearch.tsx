@@ -111,6 +111,10 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
       e.preventDefault();
       setActiveIndex((prev) => (prev > -1 ? prev - 1 : -1));
     } else if (e.key === 'Escape') {
+      if (open && query.trim().length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       setOpen(false);
       setActiveIndex(-1);
       inputRef.current?.blur();
@@ -191,7 +195,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
               {ui.noSearchResults(query.trim())}
             </div>
           ) : (
-            <ul ref={listRef} className="max-h-72 overflow-y-auto divide-y divide-[var(--row-border)]">
+            <ul ref={listRef} className="max-h-[42dvh] lg:max-h-72 overflow-y-auto divide-y divide-[var(--row-border)]">
               {results.map((item, idx) => (
                 <li key={item.slug || '__home'}>
                   <Link

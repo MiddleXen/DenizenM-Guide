@@ -318,6 +318,10 @@
     padding-left: 0;
   }
 
+  html[data-sidebar-collapsed="true"] .guide-page-container {
+    max-width: 1320px;
+  }
+
   html[data-sidebar-collapsed="true"] .guide-sidebar-expand-btn {
     display: inline-flex;
   }
@@ -598,6 +602,7 @@ summary:focus-visible {
   background-color: var(--primary-row-bg);
   border: 1px solid var(--table-border);
   color: var(--text-page);
+  overflow-wrap: anywhere;
   font-variant-ligatures: none;
   font-feature-settings: "liga" 0, "calt" 0, "dlig" 0, "clig" 0;
   box-decoration-break: clone;
