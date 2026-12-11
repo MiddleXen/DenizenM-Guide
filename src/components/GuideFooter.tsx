@@ -1,4 +1,3 @@
-import React from 'react';
 import { Terminal } from 'lucide-react';
 import type { GuideConfig } from '@/lib/guide-types';
 import { getUiStrings, type GuideLocale } from '@/lib/i18n';

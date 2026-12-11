@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { BookOpen, ChevronRight, Home } from 'lucide-react';
@@ -131,7 +131,11 @@ export function SidebarNav({
     if (!navEl) return;
     const activeEl = navEl.querySelector<HTMLElement>('[aria-current="page"]');
     if (activeEl) {
-      activeEl.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior });
+      try {
+        activeEl.scrollIntoView({ block: 'center', behavior: 'auto' });
+      } catch {
+        activeEl.scrollIntoView();
+      }
     }
   }, [isMobile]);
 

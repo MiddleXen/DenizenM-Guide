@@ -691,7 +691,8 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(sidebarNavSrc, /isMobile && hasChildren/);
   assert.match(sidebarNavSrc, /ui\.sectionOverview/);
   assert.match(sidebarNavSrc, /highlightParentExact/);
-  assert.match(sidebarNavSrc, /scrollIntoView/);
+  assert.match(sidebarNavSrc, /scrollIntoView\(\{\s*block:\s*'center',\s*behavior:\s*'auto'\s*\}\)/);
+  assert.doesNotMatch(sidebarNavSrc, /behavior:\s*['"]instant['"]/);
 
   const rightTocSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/RightToc.tsx'), 'utf8');
   assert.match(rightTocSrc, /wrap-anywhere/);
@@ -727,6 +728,9 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(shellSrc, /data-sidebar-collapsed/);
   assert.match(shellSrc, /document\.body\.style\.overflow = 'hidden'/);
   assert.match(shellSrc, /matchMedia\('\(min-width: 1024px\)'\)/);
+  assert.match(shellSrc, /typeof mq\.addEventListener === 'function'/);
+  assert.match(shellSrc, /mq\.addListener\(/);
+  assert.match(shellSrc, /mq\.removeListener\(/);
   assert.match(shellSrc, /inert=\{desktopCollapsed/);
   assert.match(shellSrc, /left-0 z-40/);
   assert.match(shellSrc, /handleDrawerTouchStart/);

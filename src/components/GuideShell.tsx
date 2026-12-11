@@ -284,22 +284,37 @@ export function GuideShell({
     };
 
     // Auto-close mobile drawer when viewport expands to desktop (>= 1024px) so body scroll never gets stuck
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const onBreakpointChange = (e: MediaQueryListEvent) => {
+    const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)') : null;
+    const onBreakpointChange = (e: MediaQueryListEvent | MediaQueryList) => {
       if (e.matches) {
         setMobileOpen(false);
       }
     };
-    if (mq.matches) {
+    if (mq?.matches) {
       setMobileOpen(false);
     }
 
+    const useEventListener = Boolean(
+      mq && typeof mq.addEventListener === 'function' && typeof mq.removeEventListener === 'function'
+    );
     window.addEventListener('keydown', onKeyDown);
-    mq.addEventListener('change', onBreakpointChange);
+    if (mq) {
+      if (useEventListener) {
+        mq.addEventListener('change', onBreakpointChange);
+      } else if (typeof mq.addListener === 'function') {
+        mq.addListener(onBreakpointChange);
+      }
+    }
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
-      mq.removeEventListener('change', onBreakpointChange);
+      if (mq) {
+        if (useEventListener) {
+          mq.removeEventListener('change', onBreakpointChange);
+        } else if (typeof mq.removeListener === 'function') {
+          mq.removeListener(onBreakpointChange);
+        }
+      }
     };
   }, [mobileOpen, closeMobile]);
 

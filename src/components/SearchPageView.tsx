@@ -1,4 +1,3 @@
-import React from 'react';
 import Link from 'next/link';
 import { ChevronRight, FileText, Search } from 'lucide-react';
 import type { GuideIndex } from '@/lib/guide-types';
