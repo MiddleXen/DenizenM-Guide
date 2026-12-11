@@ -74,23 +74,36 @@ export function GuideShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsedState] = useState(false);
   const desktopSidebarRef = useRef<HTMLElement>(null);
+  const desktopCollapseBtnRef = useRef<HTMLButtonElement>(null);
+  const desktopExpandBtnRef = useRef<HTMLButtonElement>(null);
   const desktopSearchRef = useRef<HTMLInputElement>(null);
   const mobileSearchRef = useRef<HTMLInputElement>(null);
   const mobileMenuBtnRef = useRef<HTMLButtonElement>(null);
   const focusSearchOnOpenRef = useRef(false);
+  const pendingFocusRef = useRef<'expand' | 'collapse' | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const animTimerRef = useRef<number | null>(null);
 
-  const setDesktopCollapsed = useCallback((next: boolean) => {
+  const setDesktopCollapsed = useCallback((next: boolean, transferFocus = false) => {
+    pendingFocusRef.current = transferFocus ? (next ? 'expand' : 'collapse') : null;
     setDesktopCollapsedState(next);
     if (typeof document !== 'undefined') {
       if (
+        !transferFocus &&
         next &&
         desktopSidebarRef.current &&
         document.activeElement instanceof HTMLElement &&
         desktopSidebarRef.current.contains(document.activeElement)
       ) {
         document.activeElement.blur();
+      }
+      if (
+        !transferFocus &&
+        !next &&
+        desktopExpandBtnRef.current &&
+        document.activeElement === desktopExpandBtnRef.current
+      ) {
+        desktopExpandBtnRef.current.blur();
       }
       const root = document.documentElement;
       root.classList.add('sidebar-animating');
@@ -121,9 +134,22 @@ export function GuideShell({
     return () => {
       if (animTimerRef.current !== null) {
         window.clearTimeout(animTimerRef.current);
+        animTimerRef.current = null;
       }
+      document.documentElement.classList.remove('sidebar-animating');
     };
   }, []);
+
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target) return;
+    pendingFocusRef.current = null;
+    if (target === 'expand' && desktopCollapsed) {
+      desktopExpandBtnRef.current?.focus({ preventScroll: true });
+    } else if (target === 'collapse' && !desktopCollapsed) {
+      desktopCollapseBtnRef.current?.focus({ preventScroll: true });
+    }
+  }, [desktopCollapsed]);
 
   const enSlugSet = useMemo(() => new Set(slugsByLocale.en), [slugsByLocale.en]);
   const ruSlugSet = useMemo(() => new Set(slugsByLocale.ru), [slugsByLocale.ru]);
@@ -262,8 +288,9 @@ export function GuideShell({
             </button>
           ) : (
             <button
+              ref={desktopCollapseBtnRef}
               type="button"
-              onClick={() => setDesktopCollapsed(true)}
+              onClick={(e) => setDesktopCollapsed(true, e.detail === 0)}
               aria-label={ui.collapseSidebar}
               title={ui.collapseSidebar}
               className="w-8 h-8 rounded-lg border border-transparent hover:border-[var(--table-border)] hover:bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] inline-flex items-center justify-center cursor-pointer flex-shrink-0 transition-colors"
@@ -341,11 +368,12 @@ export function GuideShell({
     <div className="min-h-screen flex flex-col lg:block">
       {/* Always-visible left-edge docked desktop restore tab at top-left when sidebar is collapsed (zero-FOUC via CSS) */}
       <button
+        ref={desktopExpandBtnRef}
         type="button"
-        onClick={() => setDesktopCollapsed(false)}
+        onClick={(e) => setDesktopCollapsed(false, e.detail === 0)}
         aria-label={ui.expandSidebar}
         title={ui.expandSidebar}
-        className="guide-sidebar-expand-btn fixed top-2 left-0 z-40 w-9 h-10 items-center justify-center rounded-r-xl border border-l-0 border-[var(--table-border)] bg-[var(--card-bg)]/95 text-[var(--text-muted)] hover:border-[var(--accent-border)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-soft)] shadow-sm transition-colors cursor-pointer"
+        className="guide-sidebar-expand-btn fixed top-2 left-0 z-40 w-9 h-10 items-center justify-center rounded-r-xl border border-l-0 border-[var(--table-border)] text-[var(--text-muted)] hover:border-[var(--accent-border)] hover:text-[var(--accent-primary)] shadow-sm transition-colors cursor-pointer"
       >
         <PanelLeftOpen className="w-4 h-4" />
       </button>
@@ -430,7 +458,7 @@ export function GuideShell({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 guide-main-wrap min-w-0 flex flex-col min-h-screen">{children}</div>
+      <div className="flex-1 guide-main-wrap min-w-0 flex flex-col lg:min-h-screen">{children}</div>
     </div>
   );
 }

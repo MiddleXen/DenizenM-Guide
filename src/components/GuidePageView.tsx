@@ -67,6 +67,7 @@ export function GuidePageView({
             <li className="inline-flex items-center flex-shrink-0">
               <Link
                 href={homeHref}
+                aria-current={page.slug === '' ? 'page' : undefined}
                 className={`whitespace-nowrap transition-colors no-underline hover:no-underline ${
                   page.slug === ''
                     ? 'font-semibold text-[var(--text-page)]'
@@ -90,13 +91,14 @@ export function GuidePageView({
                       isLast
                         ? 'min-w-0 max-w-full'
                         : isDeepTrail
-                          ? 'min-w-0 max-w-[160px] xl:max-w-[220px]'
-                          : 'min-w-0 lg:flex-shrink-0 max-w-[180px] xl:max-w-[260px]'
+                          ? 'min-w-0 max-w-full lg:max-w-[180px] xl:max-w-[240px]'
+                          : 'min-w-0 max-w-full lg:flex-shrink-0 lg:max-w-[220px] xl:max-w-none'
                     }
                   >
                     {isLast ? (
                       <span
                         title={crumb.label}
+                        aria-current="page"
                         className="font-semibold text-[var(--text-page)] truncate block max-w-full"
                       >
                         {crumb.label}
@@ -105,7 +107,7 @@ export function GuidePageView({
                       <Link
                         href={crumb.href}
                         title={crumb.label}
-                        className="block truncate text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors no-underline hover:no-underline"
+                        className="lg:block lg:truncate text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors no-underline hover:no-underline"
                       >
                         {crumb.label}
                       </Link>

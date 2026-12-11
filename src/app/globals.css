@@ -295,6 +295,12 @@
 /* Desktop Collapsible Sidebar (zero-FOUC via html[data-sidebar-collapsed="true"]) */
 .guide-sidebar-expand-btn {
   display: none;
+  background-color: var(--card-bg);
+}
+
+.guide-sidebar-expand-btn:hover {
+  background-color: var(--card-bg);
+  background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
 }
 
 @media (min-width: 1024px) {
@@ -322,11 +328,17 @@
   }
 
   html[data-sidebar-collapsed="true"] .guide-topbar-inner {
-    padding-left: clamp(2.5rem, 3.5rem + 660px - 50vw, 3.5rem);
+    padding-left: clamp(2.5rem, 3.5rem + 660px - 50%, 3.5rem);
   }
 
   html[data-sidebar-collapsed="true"] .guide-sidebar-expand-btn {
     display: inline-flex;
+  }
+
+  /* Keep expand tab mounted underneath the sliding sidebar during expand so the drawer smoothly covers it */
+  html.sidebar-animating:not([data-sidebar-collapsed="true"]) .guide-sidebar-expand-btn {
+    display: inline-flex;
+    pointer-events: none;
   }
 
   html.sidebar-animating .guide-desktop-sidebar {
@@ -355,6 +367,10 @@
   html.sidebar-animating .guide-main-wrap,
   html.sidebar-animating .guide-topbar-inner {
     transition: none;
+  }
+
+  html.sidebar-animating:not([data-sidebar-collapsed="true"]) .guide-sidebar-expand-btn {
+    display: none;
   }
 }
 
