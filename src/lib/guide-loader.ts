@@ -14,7 +14,12 @@ import type {
   SearchDocument,
 } from './guide-types';
 import { getUiStrings, localizeHref, type GuideLocale } from './i18n';
-import { hydrateGuideHtml, parseMarkdownDocument, type ParsedMarkdownDocument } from './markdown';
+import {
+  hydrateGuideHtml,
+  parseMarkdownDocument,
+  stripToctreeHtml,
+  type ParsedMarkdownDocument,
+} from './markdown';
 import { normalizeGuideSlug, ownGet, safeResolveInside, slugToHref } from './util';
 
 export const DEFAULT_GUIDE_CONFIG: GuideConfig = {
@@ -169,6 +174,7 @@ function buildLocaleIndex(
       showToc: entry.parsed.frontmatter.toc,
       headings: entry.parsed.headings,
       html: entry.parsed.htmlWithPlaceholders,
+      introHtml: stripToctreeHtml(entry.parsed.htmlWithPlaceholders),
       plainText: entry.parsed.plainText,
       wordCount: entry.parsed.wordCount,
       readingTimeMinutes: entry.parsed.readingTimeMinutes,

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowLeft, BookOpen, Search } from 'lucide-react';
+import { DesktopSidebarExpandButton } from '@/components/GuideShell';
 import { getLocaleFromPathname, getUiStrings, localizeHref } from '@/lib/i18n';
 
 export default function NotFound() {
@@ -13,8 +14,12 @@ export default function NotFound() {
   const searchHref = locale === 'ru' ? '/ru/search' : '/search';
 
   return (
-    <div className="flex-1 flex items-center justify-center px-4 py-16">
-      <div className="max-w-md w-full p-7 rounded-2xl bg-[var(--card-bg)] border border-[var(--table-border)] shadow-[var(--card-shadow)] text-center space-y-4">
+    <div className="flex-1 flex flex-col w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7">
+      <div className="hidden lg:flex items-center">
+        <DesktopSidebarExpandButton locale={locale} showDivider={false} />
+      </div>
+      <div className="flex-1 flex items-center justify-center py-10">
+        <div className="max-w-md w-full p-7 rounded-2xl bg-[var(--card-bg)] border border-[var(--table-border)] shadow-[var(--card-shadow)] text-center space-y-4">
         <div className="w-12 h-12 mx-auto rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent-primary)] inline-flex items-center justify-center">
           <BookOpen className="w-6 h-6" />
         </div>
@@ -46,6 +51,7 @@ export default function NotFound() {
           </Link>
         </div>
       </div>
+    </div>
     </div>
   );
 }

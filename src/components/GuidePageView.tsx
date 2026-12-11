@@ -1,12 +1,20 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, ChevronRight, Clock } from 'lucide-react';
-import type { GuideConfig, GuidePage } from '@/lib/guide-types';
+import type {
+  GuideConfig,
+  GuidePage,
+  OverviewGroup,
+  OverviewSection,
+} from '@/lib/guide-types';
 import { getUiStrings, localizeHref } from '@/lib/i18n';
 import { slugToHref } from '@/lib/util';
 import { GuideFooter } from './GuideFooter';
+import { DesktopSidebarExpandButton } from './GuideShell';
+import { HomeOverview } from './HomeOverview';
 import { LanguageToggle } from './LanguageToggle';
 import { RightToc } from './RightToc';
+import { SectionOverview } from './SectionOverview';
 import { ThemeDropdown } from './ThemeDropdown';
 
 interface GuidePageViewProps {
@@ -16,6 +24,10 @@ interface GuidePageViewProps {
   hasRussian?: boolean;
   enHref?: string;
   ruHref?: string;
+  overviewGroups?: OverviewGroup[];
+  sectionOverview?: OverviewSection | null;
+  totalPages?: number;
+  totalSections?: number;
 }
 
 export function GuidePageView({
@@ -25,9 +37,16 @@ export function GuidePageView({
   hasRussian = false,
   enHref,
   ruHref,
+  overviewGroups,
+  sectionOverview,
+  totalPages,
+  totalSections,
 }: GuidePageViewProps) {
   const ui = getUiStrings(page.locale);
-  const showRightToc = page.showToc !== false && page.headings.length >= 2;
+  const isHomeOverview = page.slug === '' && Boolean(overviewGroups && overviewGroups.length > 0);
+  const isSectionOverview = !isHomeOverview && Boolean(sectionOverview);
+  const showRightToc =
+    !isHomeOverview && !isSectionOverview && page.showToc !== false && page.headings.length >= 2;
   const minHeadingLevel =
     page.headings.length > 0 ? Math.min(...page.headings.map((h) => h.level)) : 2;
   const homeHref = localizeHref('/', page.locale);
@@ -35,61 +54,55 @@ export function GuidePageView({
   const targetRuHref = ruHref || localizeHref(slugToHref(page.slug), 'ru');
 
   return (
-    <div className="flex-1 w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-5 sm:py-7 flex flex-col">
+    <div className="flex-1 w-full max-w-[1620px] mx-auto px-4 sm:px-7 lg:px-10 py-4 sm:py-7 flex flex-col">
       {/* Top Breadcrumbs + Actions Bar */}
       <div
         role="navigation"
         aria-label="Page navigation"
-        className="flex flex-wrap items-center justify-between gap-3 pb-3.5 mb-6 border-b border-[var(--table-border)]"
+        className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-5 sm:pb-3.5 sm:mb-6 border-b border-[var(--table-border)]"
       >
-        <ol className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)] min-w-0">
-          <li className="inline-flex items-center">
-            <Link
-              href={homeHref}
-              className={`transition-colors no-underline hover:no-underline ${
-                page.slug === ''
-                  ? 'font-semibold text-[var(--text-page)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--accent-primary)]'
-              }`}
-            >
-              {ui.homeLabel}
-            </Link>
-          </li>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <DesktopSidebarExpandButton locale={page.locale} />
+          <ol className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)] min-w-0">
+            <li className="inline-flex items-center">
+              <Link
+                href={homeHref}
+                className={`transition-colors no-underline hover:no-underline ${
+                  page.slug === ''
+                    ? 'font-semibold text-[var(--text-page)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--accent-primary)]'
+                }`}
+              >
+                {ui.homeLabel}
+              </Link>
+            </li>
 
-          {page.breadcrumbs.slice(1).map((crumb, idx, arr) => {
-            const isLast = idx === arr.length - 1;
-            return (
-              <React.Fragment key={crumb.href}>
-                <li aria-hidden="true" className="text-[var(--text-muted)] opacity-50">
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </li>
-                <li className="min-w-0">
-                  {isLast ? (
-                    <span className="font-semibold text-[var(--text-page)] truncate block max-w-[240px] sm:max-w-[440px]">
-                      {crumb.label}
-                    </span>
-                  ) : (
-                    <Link
-                      href={crumb.href}
-                      className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors no-underline hover:no-underline"
-                    >
-                      {crumb.label}
-                    </Link>
-                  )}
-                </li>
-              </React.Fragment>
-            );
-          })}
-
-          {page.slug === '' && (
-            <>
-              <li aria-hidden="true" className="text-[var(--text-muted)] opacity-50">
-                <ChevronRight className="w-3.5 h-3.5" />
-              </li>
-              <li className="font-semibold text-[var(--text-page)]">{page.title}</li>
-            </>
-          )}
-        </ol>
+            {page.breadcrumbs.slice(1).map((crumb, idx, arr) => {
+              const isLast = idx === arr.length - 1;
+              return (
+                <React.Fragment key={crumb.href}>
+                  <li aria-hidden="true" className="text-[var(--text-muted)] opacity-50">
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </li>
+                  <li className="min-w-0">
+                    {isLast ? (
+                      <span className="font-semibold text-[var(--text-page)] truncate block max-w-[200px] sm:max-w-[440px]">
+                        {crumb.label}
+                      </span>
+                    ) : (
+                      <Link
+                        href={crumb.href}
+                        className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors no-underline hover:no-underline"
+                      >
+                        {crumb.label}
+                      </Link>
+                    )}
+                  </li>
+                </React.Fragment>
+              );
+            })}
+          </ol>
+        </div>
 
         {/* Right side: Language Toggle (EN/RU) + Theme Dropdown */}
         <div className="hidden lg:flex items-center gap-1.5 flex-shrink-0">
@@ -104,39 +117,53 @@ export function GuidePageView({
       {/* Main Article + Sticky Right On-This-Page TOC */}
       <div className="flex-1 flex items-start justify-between gap-8 xl:gap-10 min-w-0">
         <article className="flex-1 min-w-0 w-full">
-          <header className="mb-6">
-            <div className="flex flex-wrap items-center gap-2 mb-2.5">
-              {page.sectionTitle && page.sectionSlug && page.sectionSlug !== page.slug && (
-                <Link
-                  href={localizeHref(slugToHref(page.sectionSlug), page.locale)}
-                  className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-border)] no-underline hover:no-underline"
-                >
-                  {page.sectionTitle}
-                </Link>
-              )}
-              {page.badge && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[var(--code-bg)] text-[var(--text-page)] border border-[var(--table-border)]">
-                  {page.badge}
-                </span>
-              )}
-              {page.wordCount > 40 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)]">
-                  <Clock className="w-3 h-3 opacity-75" />
-                  {ui.minRead(page.readingTimeMinutes)}
-                </span>
-              )}
-            </div>
+          {isHomeOverview && overviewGroups ? (
+            <HomeOverview
+              page={page}
+              config={config}
+              overviewGroups={overviewGroups}
+              totalPages={totalPages ?? 0}
+              totalSections={totalSections ?? 0}
+            />
+          ) : isSectionOverview && sectionOverview ? (
+            <SectionOverview page={page} section={sectionOverview} />
+          ) : (
+            <>
+              <header className="mb-6">
+                <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                  {page.sectionTitle && page.sectionSlug && page.sectionSlug !== page.slug && (
+                    <Link
+                      href={localizeHref(slugToHref(page.sectionSlug), page.locale)}
+                      className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[var(--accent-soft)] text-[var(--accent-primary)] border border-[var(--accent-border)] no-underline hover:no-underline"
+                    >
+                      {page.sectionTitle}
+                    </Link>
+                  )}
+                  {page.badge && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-[var(--code-bg)] text-[var(--text-page)] border border-[var(--table-border)]">
+                      {page.badge}
+                    </span>
+                  )}
+                  {page.wordCount > 40 && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)]">
+                      <Clock className="w-3 h-3 opacity-75" />
+                      {ui.minRead(page.readingTimeMinutes)}
+                    </span>
+                  )}
+                </div>
 
-            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-[-0.03em] text-[var(--text-page)] leading-[1.16]">
-              {page.title}
-            </h1>
-          </header>
+                <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-[-0.03em] text-[var(--text-page)] leading-[1.16] wrap-anywhere">
+                  {page.title}
+                </h1>
+              </header>
 
-          {/* Parsed Markdown Document */}
-          <div
-            className="guide-prose"
-            dangerouslySetInnerHTML={{ __html: page.html }}
-          />
+              {/* Parsed Markdown Document */}
+              <div
+                className="guide-prose"
+                dangerouslySetInnerHTML={{ __html: page.html }}
+              />
+            </>
+          )}
 
           {/* Footer Previous / Next Buttons */}
           {(page.prev || page.next) && (

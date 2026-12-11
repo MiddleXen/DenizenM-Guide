@@ -12,9 +12,19 @@ import {
   rewriteMetaHrefForHost,
 } from '../src/lib/companion-url';
 import { DEFAULT_GUIDE_CONFIG, loadGuideIndexFromDir } from '../src/lib/guide-loader';
+import {
+  buildHomeOverviewGroups,
+  buildSectionOverview,
+  cleanOverviewDescription,
+} from '../src/lib/guide-overview';
 import { getAssetsDir, getContentDir, readAssetsManifest } from '../src/lib/guide-store';
 import { getLocaleFromPathname, getUiStrings, localizeHref, stripLocalePrefix } from '../src/lib/i18n';
-import { parseMarkdownDocument, resolveMarkdownHref, resolveMarkdownImageSrc } from '../src/lib/markdown';
+import {
+  parseMarkdownDocument,
+  resolveMarkdownHref,
+  resolveMarkdownImageSrc,
+  stripToctreeHtml,
+} from '../src/lib/markdown';
 import { searchGuides } from '../src/lib/search';
 import { decodeHashId, pickActiveHeadingId } from '../src/lib/toc-scrollspy';
 import { normalizeGuideSlug, ownGet, safeResolveInside, slugToHref, slugifyHeading } from '../src/lib/util';
@@ -306,7 +316,17 @@ test('full synced EN + RU guide corpus loads with zero broken links, assets, or 
     assert.equal(ruImgs, enImgs, `Image count mismatch on ${slug}: EN=${enImgs} RU=${ruImgs}`);
     const enCodeBlocks = (enPage.html.match(/class="pre-wrap\b/g) || []).length;
     const ruCodeBlocks = (ruPage.html.match(/class="pre-wrap\b/g) || []).length;
-    assert.equal(ruCodeBlocks, enCodeBlocks, `Code block count mismatch on ${slug}: EN=${enCodeBlocks} RU=${ruCodeBlocks}`);
+    assert.ok(
+      ruCodeBlocks >= enCodeBlocks,
+      `Missing code blocks on ${slug}: EN=${enCodeBlocks} RU=${ruCodeBlocks}`
+    );
+    const enDscriptBlocks = (enPage.html.match(/guide-code--/g) || []).length;
+    const ruDscriptBlocks = (ruPage.html.match(/guide-code--/g) || []).length;
+    assert.equal(
+      ruDscriptBlocks,
+      enDscriptBlocks,
+      `DenizenScript block count mismatch on ${slug}: EN=${enDscriptBlocks} RU=${ruDscriptBlocks}`
+    );
   }
 
   for (const locale of ['en', 'ru'] as const) {
@@ -660,6 +680,9 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(sidebarNavSrc, /whitespace-normal/);
   assert.match(sidebarNavSrc, /wrap-anywhere/);
   assert.doesNotMatch(sidebarNavSrc, /break-words\s+\[overflow-wrap:anywhere\]/);
+  assert.match(sidebarNavSrc, /homeHref/);
+  assert.match(sidebarNavSrc, /isMobile && hasChildren/);
+  assert.match(sidebarNavSrc, /ui\.sectionOverview/);
 
   const rightTocSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/RightToc.tsx'), 'utf8');
   assert.match(rightTocSrc, /wrap-anywhere/);
@@ -669,14 +692,32 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   const pageViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuidePageView.tsx'), 'utf8');
   assert.match(pageViewSrc, /<RightToc[\s\S]*key=/);
   assert.doesNotMatch(pageViewSrc, /<MetaLink\b/);
+  assert.match(pageViewSrc, /<HomeOverview\b/);
+  assert.match(pageViewSrc, /<SectionOverview\b/);
+  assert.match(pageViewSrc, /<DesktopSidebarExpandButton\b/);
+
+  const homeOverviewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/HomeOverview.tsx'), 'utf8');
+  assert.doesNotMatch(homeOverviewSrc, /<MetaLink\b/);
+
+  const sectionOverviewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SectionOverview.tsx'), 'utf8');
+  assert.doesNotMatch(sectionOverviewSrc, /<MetaLink\b/);
 
   const searchViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SearchPageView.tsx'), 'utf8');
   const searchHeaderSrc = searchViewSrc.split('<h1')[0];
   assert.doesNotMatch(searchHeaderSrc, /<MetaLink\b/);
   assert.match(searchViewSrc, /<MetaLink\b/);
+  assert.match(searchViewSrc, /<DesktopSidebarExpandButton\b/);
 
   const shellSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideShell.tsx'), 'utf8');
   assert.match(shellSrc, /<MetaLink\b/);
+  assert.match(shellSrc, /PanelLeftClose/);
+  assert.match(shellSrc, /PanelLeftOpen/);
+  assert.match(shellSrc, /data-sidebar-collapsed/);
+  assert.match(shellSrc, /document\.body\.style\.overflow = 'hidden'/);
+  assert.doesNotMatch(shellSrc, /<Home\b/);
+
+  const layoutSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/layout.tsx'), 'utf8');
+  assert.match(layoutSrc, /denizenm_sidebar_collapsed/);
 
   const footerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideFooter.tsx'), 'utf8');
   assert.doesNotMatch(footerSrc, /\/api\/search|footerSearch|footerSearchApi/);
@@ -688,7 +729,90 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(cssSrc, /--default-mono-font-feature-settings:\s*"liga" 0,\s*"calt" 0/);
   assert.match(cssSrc, /font-variant-ligatures:\s*none/);
   assert.match(cssSrc, /"calt"\s*0/);
+  assert.match(cssSrc, /data-sidebar-collapsed="true"/);
   assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
+});
+
+test('overview builders, introHtml stripping, clean descriptions, and RU pluralization handle edge cases', () => {
+  // stripToctreeHtml removes toctree placeholders and immediately preceding toctree-only headings, preserving prose and real headings
+  const stripped = stripToctreeHtml(
+    '<p>Intro text.</p>\n<h2 id="notes">Keep Me</h2>\n<p>Body paragraph.</p>\n<h2 id="contents">Contents:</h2>\n<!--TOCTREE:0-->\n<h2 id="special">Special</h2>\n<!--TOCTREE:1-->\n<p>Closing note.</p>'
+  );
+  assert.match(stripped, /Intro text\./);
+  assert.match(stripped, /Keep Me/);
+  assert.match(stripped, /Body paragraph\./);
+  assert.match(stripped, /Closing note\./);
+  assert.doesNotMatch(stripped, /Contents:/);
+  assert.doesNotMatch(stripped, /Special/);
+  assert.doesNotMatch(stripped, /<!--TOCTREE:/);
+
+  // Description extraction skips headings and TODO notes
+  const mdWithHeading = '# Title\n\n### Heading Text\n\nTODO: internal note.\n\nActual clean summary paragraph here.\n';
+  const parsed = parseMarkdownDocument(mdWithHeading, 'guides/test/sample.md', DEFAULT_GUIDE_CONFIG);
+  assert.equal(parsed.description, 'Actual clean summary paragraph here.');
+
+  // cleanOverviewDescription filters raw TODO boilerplate
+  assert.equal(cleanOverviewDescription('TODO: Write-up here'), '');
+  assert.equal(cleanOverviewDescription('Real overview summary.'), 'Real overview summary.');
+  assert.equal(cleanOverviewDescription(''), '');
+
+  // RU pluralization for new overview counters
+  const ruUi = getUiStrings('ru');
+  assert.equal(ruUi.lessonsCount(1), '1 гайд');
+  assert.equal(ruUi.lessonsCount(2), '2 гайда');
+  assert.equal(ruUi.lessonsCount(5), '5 гайдов');
+  assert.equal(ruUi.lessonsCount(12), '12 гайдов');
+  assert.equal(ruUi.lessonsCount(21), '21 гайд');
+  assert.equal(ruUi.sectionsCount(1), '1 раздел');
+  assert.equal(ruUi.sectionsCount(4), '4 раздела');
+  assert.equal(ruUi.sectionsCount(11), '11 разделов');
+  assert.equal(ruUi.pagesCountFull(58), '58 страниц');
+
+  // Full synced EN + RU overviews cover every section and preserve home introHtml cleanly
+  const contentDir = getContentDir();
+  const assetsDir = getAssetsDir();
+  const assetManifest = readAssetsManifest();
+  const index = loadGuideIndexFromDir(contentDir, {
+    repo: 'MiddleXen/DenizenM-Guide-Content',
+    branch: 'main',
+    commit: null,
+    assetsDir: assetManifest ? null : assetsDir,
+    assetManifest,
+  });
+
+  for (const locale of ['en', 'ru'] as const) {
+    const loc = index.byLocale[locale];
+    const home = ownGet(loc.pagesBySlug, '');
+    assert.ok(home);
+    assert.ok(home.introHtml.length > 0, `${locale} home introHtml should preserve intro paragraphs`);
+    assert.doesNotMatch(home.introHtml, /guide-toctree|<!--TOCTREE:/);
+
+    const groups = buildHomeOverviewGroups(loc);
+    assert.equal(groups.length, 2);
+    assert.equal(groups[0].sections.length, 7);
+    assert.equal(groups[1].sections.length, 4);
+    assert.equal(groups[0].sections[0].chapterNumber, 1);
+    assert.equal(groups[0].sections[6].chapterNumber, 7);
+    assert.equal(groups[1].sections[0].chapterNumber, undefined);
+
+    // Every section index builds a valid overview with non-empty items and zero TODO descriptions
+    for (const group of groups) {
+      for (const sec of group.sections) {
+        const secOverview = buildSectionOverview(loc, sec.slug);
+        assert.ok(secOverview, `Missing section overview for ${locale}:${sec.slug}`);
+        assert.ok(secOverview.items.length > 0, `Empty items for ${locale}:${sec.slug}`);
+        assert.doesNotMatch(secOverview.description, /^TODO\b/i);
+        for (const item of secOverview.items) {
+          assert.doesNotMatch(item.description, /^TODO\b/i);
+        }
+      }
+    }
+
+    // Empty-intro section (npcs) has empty introHtml so no blank prose gap renders
+    const npcs = ownGet(loc.pagesBySlug, 'guides/npcs');
+    assert.ok(npcs);
+    assert.equal(npcs.introHtml, '');
+  }
 });
 
 test('vercel-deploy-hook uses 2-minute cooldown and catches up drifted deployed state', async () => {

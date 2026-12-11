@@ -270,12 +270,87 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes drawerSlideIn {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .animate-fade-in {
   animation: fadeIn 0.14s ease-out;
 }
 
+.animate-drawer-in {
+  animation: drawerSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-backdrop-in {
+  animation: backdropFadeIn 0.18s ease-out;
+}
+
+/* Desktop Collapsible Sidebar (zero-FOUC via html[data-sidebar-collapsed="true"]) */
+.guide-sidebar-expand-btn,
+.guide-sidebar-divider {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .guide-desktop-sidebar {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .guide-main-wrap {
+    padding-left: 292px;
+  }
+
+  html[data-sidebar-collapsed="true"] .guide-desktop-sidebar {
+    transform: translateX(-100%);
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  html[data-sidebar-collapsed="true"] .guide-main-wrap {
+    padding-left: 0;
+  }
+
+  html[data-sidebar-collapsed="true"] .guide-sidebar-expand-btn {
+    display: inline-flex;
+  }
+
+  html[data-sidebar-collapsed="true"] .guide-sidebar-divider {
+    display: inline-block;
+  }
+
+  html.sidebar-animating .guide-desktop-sidebar {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+  }
+
+  html.sidebar-animating[data-sidebar-collapsed="true"] .guide-desktop-sidebar {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
+  }
+
+  html.sidebar-animating .guide-main-wrap {
+    transition: padding-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in { animation: none; }
+  .animate-fade-in,
+  .animate-drawer-in,
+  .animate-backdrop-in {
+    animation: none;
+  }
+
+  html.sidebar-animating .guide-desktop-sidebar,
+  html.sidebar-animating[data-sidebar-collapsed="true"] .guide-desktop-sidebar,
+  html.sidebar-animating .guide-main-wrap {
+    transition: none;
+  }
 }
 
 /* Scrollbars */
@@ -865,47 +940,136 @@ summary:focus-visible {
 }
 
 /* ============================================================
-   Toctree Section Cards
+   Home & Section Overview Editorial Prose & Mobile Refinements
    ============================================================ */
 
-/* Toctree Cards (Index / Home page section lists) */
+.guide-overview-prose {
+  font-size: 0.9rem;
+  line-height: 1.68;
+  color: var(--text-muted);
+}
+
+.guide-overview-prose p {
+  margin: 0.55rem 0;
+}
+
+.guide-overview-prose > *:first-child {
+  margin-top: 0;
+}
+
+.guide-overview-prose > *:last-child {
+  margin-bottom: 0;
+}
+
+.guide-overview-prose strong {
+  color: var(--text-page);
+}
+
+.guide-hero-surface {
+  background-image:
+    radial-gradient(600px circle at 92% -10%, var(--accent-soft), transparent 65%),
+    linear-gradient(180deg, var(--card-bg) 0%, var(--card-bg) 100%);
+}
+
+@media (max-width: 639px) {
+  .guide-prose {
+    font-size: 0.94rem;
+    line-height: 1.72;
+    overflow-wrap: anywhere;
+  }
+
+  .guide-prose .guide-h2 {
+    font-size: 1.32rem;
+    margin-top: 1.85rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .guide-prose .guide-h3 {
+    font-size: 1.12rem;
+    margin-top: 1.5rem;
+    margin-bottom: 0.6rem;
+  }
+
+  .guide-prose .guide-h4 {
+    font-size: 1rem;
+  }
+
+  .guide-prose ul,
+  .guide-prose ol {
+    padding-left: 1.25rem;
+  }
+
+  .guide-prose blockquote,
+  .guide-callout {
+    padding: 0.75rem 0.9rem;
+  }
+
+  .pre-wrap > pre {
+    padding: 0.65rem 0.8rem;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+  }
+
+  .pre-header {
+    padding: 0.38rem 0.55rem 0.38rem 0.75rem;
+  }
+
+  .pre-copy-btn {
+    height: 28px;
+    padding: 0 10px;
+  }
+
+  .guide-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .guide-table th,
+  .guide-table td {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.84rem;
+  }
+}
+
+/* ============================================================
+   Toctree Fallback List (for non-index pages embedding toctree)
+   ============================================================ */
+
 .guide-toctree {
-  margin: 1.2rem 0 1.8rem;
+  margin: 1.25rem 0 1.75rem;
 }
 
 .guide-toctree-caption {
   font-family: var(--font-display);
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   color: var(--text-muted);
   margin-bottom: 0.65rem;
 }
 
 .guide-toctree-grid {
-  display: grid;
-  grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-@media (min-width: 640px) {
-  .guide-toctree-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.guide-toc-card {
-  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
   border-radius: 14px;
   background-color: var(--card-bg);
   border: 1px solid var(--table-border);
   box-shadow: var(--card-shadow);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  overflow: hidden;
+}
+
+.guide-toc-card {
+  padding: 0.9rem 1.05rem;
+  border-top: 1px solid var(--row-border);
+  transition: background-color 0.16s ease;
+}
+
+.guide-toc-card:first-child {
+  border-top: none;
 }
 
 .guide-toc-card:hover {
-  border-color: var(--accent-border);
+  background-color: var(--accent-soft);
 }
 
 .guide-toc-card-head {
@@ -917,16 +1081,16 @@ summary:focus-visible {
 
 .guide-toc-card-title {
   font-family: var(--font-display);
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   font-weight: 700;
-  color: var(--accent-primary) !important;
+  color: var(--text-page) !important;
   text-decoration: none !important;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
+.guide-toc-card:hover .guide-toc-card-title,
 .guide-toc-card-title:hover {
-  color: var(--link-hover) !important;
-  text-decoration: underline !important;
+  color: var(--accent-primary) !important;
 }
 
 .guide-toc-card-badge {
@@ -942,7 +1106,7 @@ summary:focus-visible {
 }
 
 .guide-toc-card-desc {
-  margin: 0.4rem 0 0 !important;
+  margin: 0.35rem 0 0 !important;
   font-size: 0.82rem;
   line-height: 1.5;
   color: var(--text-muted);
@@ -951,18 +1115,18 @@ summary:focus-visible {
 .guide-toc-sublist {
   list-style: none !important;
   padding-left: 0 !important;
-  margin: 0.6rem 0 0 !important;
-  padding-top: 0.55rem;
+  margin: 0.55rem 0 0 !important;
+  padding-top: 0.5rem;
   border-top: 1px solid var(--row-border);
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
 }
 
 .guide-toc-sublist li {
   margin: 0 !important;
   padding: 0 !important;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   line-height: 1.4;
 }
 
@@ -971,7 +1135,7 @@ summary:focus-visible {
   color: var(--text-muted);
   display: inline-flex;
   align-items: baseline;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .guide-toc-sublist li a::before {
@@ -981,5 +1145,5 @@ summary:focus-visible {
 }
 
 .guide-toc-sublist li a:hover {
-  color: var(--text-page);
+  color: var(--accent-primary);
 }

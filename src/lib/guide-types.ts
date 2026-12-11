@@ -76,6 +76,8 @@ export interface GuidePage {
   showToc?: boolean;
   headings: GuideHeading[];
   html: string;
+  /** Rendered HTML without toctree blocks or orphan toctree headings (for bespoke Home/Section overview views) */
+  introHtml: string;
   plainText: string;
   wordCount: number;
   readingTimeMinutes: number;
@@ -107,6 +109,34 @@ export interface GuideSearchResult {
   description: string;
   snippet: string;
   score: number;
+}
+
+export interface OverviewLessonItem {
+  slug: string;
+  href: string;
+  title: string;
+  description: string;
+  badge?: string;
+  wordCount: number;
+  readingTimeMinutes: number;
+}
+
+export interface OverviewSection {
+  slug: string;
+  href: string;
+  title: string;
+  description: string;
+  groupIndex: number;
+  groupLabel: string;
+  chapterNumber?: number;
+  totalReadingMinutes: number;
+  items: OverviewLessonItem[];
+}
+
+export interface OverviewGroup {
+  label: string;
+  groupIndex: number;
+  sections: OverviewSection[];
 }
 
 export interface LocaleGuideIndex {

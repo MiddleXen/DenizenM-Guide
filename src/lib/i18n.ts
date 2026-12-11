@@ -99,6 +99,34 @@ export interface GuideUiStrings {
   additionalGuides: string;
   morePages: string;
   otherPages: string;
+  collapseSidebar: string;
+  expandSidebar: string;
+  openNavMenu: string;
+  closeNavMenu: string;
+  sectionOverview: string;
+  expandSection: (title: string) => string;
+  collapseSection: (title: string) => string;
+  startLearning: string;
+  readBackground: string;
+  startSection: string;
+  lessonsCount: (count: number) => string;
+  sectionsCount: (count: number) => string;
+  pagesCountFull: (count: number) => string;
+  minShort: (min: number) => string;
+  chapterLabel: (num: string) => string;
+  inThisSection: string;
+  homeTrackSubtitle: string;
+  specialSectionsSubtitle: string;
+  sampleScriptComment: string;
+  sampleScriptMessage: string;
+}
+
+function ruPlural(n: number, one: string, few: string, many: string): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
 }
 
 const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
@@ -171,6 +199,26 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     additionalGuides: 'Additional Guides',
     morePages: 'More Pages',
     otherPages: 'Other Pages',
+    collapseSidebar: 'Collapse sidebar',
+    expandSidebar: 'Show sidebar',
+    openNavMenu: 'Open navigation menu',
+    closeNavMenu: 'Close navigation menu',
+    sectionOverview: 'Section overview',
+    expandSection: (title) => `Expand ${title}`,
+    collapseSection: (title) => `Collapse ${title}`,
+    startLearning: 'Start Learning',
+    readBackground: 'Background',
+    startSection: 'Start section',
+    lessonsCount: (count) => (count === 1 ? '1 guide' : `${count} guides`),
+    sectionsCount: (count) => (count === 1 ? '1 section' : `${count} sections`),
+    pagesCountFull: (count) => (count === 1 ? '1 page' : `${count} pages`),
+    minShort: (min) => `~${min} min`,
+    chapterLabel: (num) => `Chapter ${num}`,
+    inThisSection: 'In this section',
+    homeTrackSubtitle: 'Follow the chapters in order and try each script example in-game.',
+    specialSectionsSubtitle: 'Troubleshooting, reference guides, and contributing to Denizen.',
+    sampleScriptComment: '# Your first task script',
+    sampleScriptMessage: 'Hello <player.name>!',
   },
   ru: {
     homeLabel: 'Главная',
@@ -188,13 +236,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     searchPageSubtitle: (pages) => `Поиск по ${pages} страницам руководства, заголовкам и примерам скриптов.`,
     searchPageInputPlaceholder: 'Поиск: task скрипты, флаги, циклы, события, NPC...',
     searchButton: 'Найти',
-    foundMatches: (total) => {
-      const mod10 = total % 10;
-      const mod100 = total % 100;
-      if (mod10 === 1 && mod100 !== 11) return 'страница';
-      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'страницы';
-      return 'страниц';
-    },
+    foundMatches: (total) => ruPlural(total, 'страница', 'страницы', 'страниц'),
     forQuery: 'по запросу',
     autoConvertedLayout: (raw) => `(раскладка исправлена с «${raw}»)`,
     noMatchingPages: 'Подходящих страниц не найдено.',
@@ -247,6 +289,26 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     additionalGuides: 'Дополнительные гайды',
     morePages: 'Другие страницы',
     otherPages: 'Прочее',
+    collapseSidebar: 'Свернуть панель',
+    expandSidebar: 'Показать панель',
+    openNavMenu: 'Открыть меню навигации',
+    closeNavMenu: 'Закрыть меню навигации',
+    sectionOverview: 'Обзор раздела',
+    expandSection: (title) => `Раскрыть «${title}»`,
+    collapseSection: (title) => `Свернуть «${title}»`,
+    startLearning: 'Начать обучение',
+    readBackground: 'Общие сведения',
+    startSection: 'Начать раздел',
+    lessonsCount: (count) => `${count} ${ruPlural(count, 'гайд', 'гайда', 'гайдов')}`,
+    sectionsCount: (count) => `${count} ${ruPlural(count, 'раздел', 'раздела', 'разделов')}`,
+    pagesCountFull: (count) => `${count} ${ruPlural(count, 'страница', 'страницы', 'страниц')}`,
+    minShort: (min) => `~${min} мин`,
+    chapterLabel: (num) => `Глава ${num}`,
+    inThisSection: 'Содержание раздела',
+    homeTrackSubtitle: 'Проходите главы по порядку и пробуйте примеры скриптов на практике.',
+    specialSectionsSubtitle: 'Решение проблем, смежные темы и участие в разработке Denizen.',
+    sampleScriptComment: '# Ваш первый task-скрипт',
+    sampleScriptMessage: 'Привет, <player.name>!',
   },
 };
 

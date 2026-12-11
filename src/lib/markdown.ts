@@ -702,9 +702,31 @@ export function parseMarkdownDocument(
     return defaultBlockquoteClose(toks, idx, mdOptions, env, self);
   };
 
+  const paragraphChunks: string[] = [];
+  let inParagraph = false;
+  let listDepth = 0;
+
   for (const tok of tokens) {
-    if (tok.type === 'inline' && tok.content) {
-      plainChunks.push(stripInlineMarkdown(tok.content));
+    if (tok.type === 'bullet_list_open' || tok.type === 'ordered_list_open') {
+      listDepth++;
+    } else if (tok.type === 'bullet_list_close' || tok.type === 'ordered_list_close') {
+      listDepth = Math.max(0, listDepth - 1);
+    } else if (tok.type === 'paragraph_open') {
+      inParagraph = true;
+    } else if (tok.type === 'paragraph_close') {
+      inParagraph = false;
+    } else if (tok.type === 'inline' && tok.content) {
+      const stripped = stripInlineMarkdown(tok.content);
+      plainChunks.push(stripped);
+      if (
+        inParagraph &&
+        listDepth === 0 &&
+        stripped &&
+        !/^!\[[^\]]*\]\([^)]*\)$/.test(tok.content.trim()) &&
+        !/^TODO\b/i.test(stripped)
+      ) {
+        paragraphChunks.push(stripped);
+      }
     } else if (tok.type === 'fence') {
       const infoLower = (tok.info || '').trim().toLowerCase();
       if (!infoLower.startsWith('toctree') && infoLower !== 'eval_rst') {
@@ -717,7 +739,9 @@ export function parseMarkdownDocument(
   const plainText = plainChunks.join(' ').replace(/\s+/g, ' ').trim();
   const words = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
   const readingTimeMinutes = Math.max(1, Math.round(words / 210));
-  const description = frontmatter.description || extractDescriptionFromPlain(plainText);
+  const descriptionSource =
+    paragraphChunks.length > 0 ? paragraphChunks.slice(0, 2).join(' ') : plainText;
+  const description = frontmatter.description || extractDescriptionFromPlain(descriptionSource);
 
   return {
     frontmatter,
@@ -730,6 +754,20 @@ export function parseMarkdownDocument(
     readingTimeMinutes,
     toctrees,
   };
+}
+
+export function stripToctreeHtml(htmlWithPlaceholders: string): string {
+  let html = htmlWithPlaceholders;
+  if (html.includes('<!--LOCAL_TOC-->')) {
+    html = html.replace(/<!--LOCAL_TOC-->/g, '');
+  }
+  // Drop only a single heading element that immediately precedes a toctree block
+  html = html.replace(
+    /<h([2-6])\b[^>]*>(?:(?!<\/?h[2-6]\b)[\s\S])*?<\/h\1>\s*(?=<!--TOCTREE:\d+-->)/gi,
+    ''
+  );
+  html = html.replace(/<!--TOCTREE:\d+-->/g, '');
+  return html.trim();
 }
 
 export function hydrateGuideHtml(

@@ -183,8 +183,11 @@ async function downloadBoundedToFile(res: Response, destPath: string, maxBytes: 
   }
 }
 
+const STALE_ARTIFACT_AGE_MS = 5 * 60 * 1000;
+
 async function cleanupStaleCacheArtifacts(cacheDir: string): Promise<void> {
   if (!fs.existsSync(cacheDir)) return;
+  const now = Date.now();
   try {
     const entries = await fsp.readdir(cacheDir, { withFileTypes: true });
     for (const entry of entries) {
@@ -196,7 +199,14 @@ async function cleanupStaleCacheArtifacts(cacheDir: string): Promise<void> {
         entry.name.startsWith('sync-state.json.tmp-') ||
         entry.name.startsWith('assets-manifest.json.tmp-')
       ) {
-        await fsp.rm(path.join(cacheDir, entry.name), { recursive: true, force: true }).catch(() => {});
+        const full = path.join(cacheDir, entry.name);
+        try {
+          const st = await fsp.stat(full);
+          if (now - st.mtimeMs < STALE_ARTIFACT_AGE_MS) continue;
+        } catch {
+          continue;
+        }
+        await fsp.rm(full, { recursive: true, force: true }).catch(() => {});
       }
     }
   } catch {

@@ -5,6 +5,7 @@ import type { GuideIndex } from '@/lib/guide-types';
 import { getUiStrings, localizeHref, type GuideLocale } from '@/lib/i18n';
 import type { SearchResponse } from '@/lib/search';
 import { GuideFooter } from './GuideFooter';
+import { DesktopSidebarExpandButton } from './GuideShell';
 import { LanguageToggle } from './LanguageToggle';
 import { MetaLink } from './MetaLink';
 import { ThemeDropdown } from './ThemeDropdown';
@@ -33,20 +34,23 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
         aria-label="Page navigation"
         className="flex flex-wrap items-center justify-between gap-3 pb-3.5 mb-6 border-b border-[var(--table-border)]"
       >
-        <ol className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-          <li>
-            <Link
-              href={homeHref}
-              className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors no-underline hover:no-underline"
-            >
-              {ui.homeLabel}
-            </Link>
-          </li>
-          <li aria-hidden="true" className="opacity-50">
-            <ChevronRight className="w-3.5 h-3.5" />
-          </li>
-          <li className="font-semibold text-[var(--text-page)]">{ui.searchPageTitle}</li>
-        </ol>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <DesktopSidebarExpandButton locale={locale} />
+          <ol className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <li>
+              <Link
+                href={homeHref}
+                className="text-[var(--text-muted)] hover:text-[var(--accent-primary)] transition-colors no-underline hover:no-underline"
+              >
+                {ui.homeLabel}
+              </Link>
+            </li>
+            <li aria-hidden="true" className="opacity-50">
+              <ChevronRight className="w-3.5 h-3.5" />
+            </li>
+            <li className="font-semibold text-[var(--text-page)]">{ui.searchPageTitle}</li>
+          </ol>
+        </div>
 
         <div className="hidden lg:flex items-center gap-1.5 flex-shrink-0">
           {hasRussian && (
@@ -75,7 +79,7 @@ export function SearchPageView({ index, res, locale }: SearchPageViewProps) {
               placeholder={ui.searchPageInputPlaceholder}
               aria-label={ui.searchAriaLabel}
               autoFocus
-              className="flex-1 min-w-0 px-3 py-1.5 bg-transparent text-sm text-[var(--text-page)] placeholder:text-[var(--text-muted)] placeholder:opacity-100 focus:outline-none"
+              className="flex-1 min-w-0 px-3 py-1.5 bg-transparent text-base sm:text-sm text-[var(--text-page)] placeholder:text-[var(--text-muted)] placeholder:opacity-100 focus:outline-none"
             />
             <button
               type="submit"

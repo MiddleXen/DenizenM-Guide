@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { GuidePageView } from '@/components/GuidePageView';
+import { buildHomeOverviewGroups } from '@/lib/guide-overview';
 import { getGuideIndex } from '@/lib/guide-store';
 import { ownGet } from '@/lib/util';
 
@@ -27,6 +28,7 @@ export default async function HomePage() {
     notFound();
   }
   const hasRussian = index.locales.includes('ru');
+  const overviewGroups = buildHomeOverviewGroups(index.byLocale.en);
 
   return (
     <GuidePageView
@@ -36,6 +38,9 @@ export default async function HomePage() {
       hasRussian={hasRussian}
       enHref="/"
       ruHref="/ru"
+      overviewGroups={overviewGroups}
+      totalPages={index.byLocale.en.totalPages}
+      totalSections={index.byLocale.en.totalSections}
     />
   );
 }

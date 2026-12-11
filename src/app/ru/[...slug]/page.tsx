@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { GuidePageView } from '@/components/GuidePageView';
+import { buildSectionOverview } from '@/lib/guide-overview';
 import { getGuideIndex } from '@/lib/guide-store';
 import { localizeHref } from '@/lib/i18n';
 import { decodePathSegments, normalizeGuideSlug, ownGet, slugToHref } from '@/lib/util';
@@ -64,6 +65,9 @@ export default async function RuGuideSlugPage({ params }: RuGuideSlugPageProps) 
   }
 
   const enCounterpart = ownGet(index.byLocale.en.pagesBySlug, normalized);
+  const sectionOverview = page.isIndex
+    ? buildSectionOverview(index.byLocale.ru, page.slug)
+    : null;
 
   return (
     <GuidePageView
@@ -73,6 +77,7 @@ export default async function RuGuideSlugPage({ params }: RuGuideSlugPageProps) 
       hasRussian
       enHref={enCounterpart ? enCounterpart.href : '/'}
       ruHref={page.href}
+      sectionOverview={sectionOverview}
     />
   );
 }

@@ -1,9 +1,18 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  createContext,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Menu, Search, Terminal, X } from 'lucide-react';
+import { Menu, PanelLeftClose, PanelLeftOpen, Search, Terminal, X } from 'lucide-react';
 import type { GuideConfig, NavGroup } from '@/lib/guide-types';
 import {
   getLocaleFromPathname,
@@ -18,6 +27,55 @@ import { MetaLink } from './MetaLink';
 import { SidebarNav } from './SidebarNav';
 import { SidebarSearch } from './SidebarSearch';
 import { ThemeDropdown } from './ThemeDropdown';
+
+const SIDEBAR_STORAGE_KEY = 'denizenm_sidebar_collapsed';
+
+interface DesktopSidebarContextValue {
+  collapsed: boolean;
+  setCollapsed: (next: boolean) => void;
+  toggleCollapsed: () => void;
+}
+
+const DesktopSidebarContext = createContext<DesktopSidebarContextValue>({
+  collapsed: false,
+  setCollapsed: () => {},
+  toggleCollapsed: () => {},
+});
+
+export function useDesktopSidebar() {
+  return useContext(DesktopSidebarContext);
+}
+
+export function DesktopSidebarExpandButton({
+  locale,
+  showDivider = true,
+}: {
+  locale: GuideLocale;
+  showDivider?: boolean;
+}) {
+  const { setCollapsed } = useDesktopSidebar();
+  const ui = getUiStrings(locale);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setCollapsed(false)}
+        aria-label={ui.expandSidebar}
+        title={ui.expandSidebar}
+        className="guide-sidebar-expand-btn h-8 w-8 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] items-center justify-center cursor-pointer flex-shrink-0 transition-colors"
+      >
+        <PanelLeftOpen className="w-4 h-4" />
+      </button>
+      {showDivider && (
+        <span
+          aria-hidden="true"
+          className="guide-sidebar-divider h-4 w-px bg-[var(--table-border)] flex-shrink-0"
+        />
+      )}
+    </>
+  );
+}
 
 function DiscordIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -88,8 +146,84 @@ export function GuideShell({
   const homeHref = localizeHref('/', locale);
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsedState] = useState(false);
+  const [scrolledPastTop, setScrolledPastTop] = useState(false);
+  const desktopSidebarRef = useRef<HTMLElement>(null);
   const desktopSearchRef = useRef<HTMLInputElement>(null);
   const mobileSearchRef = useRef<HTMLInputElement>(null);
+  const animTimerRef = useRef<number | null>(null);
+
+  const setDesktopCollapsed = useCallback((next: boolean) => {
+    setDesktopCollapsedState(next);
+    if (typeof document !== 'undefined') {
+      if (
+        next &&
+        desktopSidebarRef.current &&
+        document.activeElement instanceof HTMLElement &&
+        desktopSidebarRef.current.contains(document.activeElement)
+      ) {
+        document.activeElement.blur();
+      }
+      const root = document.documentElement;
+      root.classList.add('sidebar-animating');
+      if (next) {
+        root.setAttribute('data-sidebar-collapsed', 'true');
+      } else {
+        root.removeAttribute('data-sidebar-collapsed');
+      }
+      if (animTimerRef.current !== null) {
+        window.clearTimeout(animTimerRef.current);
+      }
+      animTimerRef.current = window.setTimeout(() => {
+        root.classList.remove('sidebar-animating');
+        animTimerRef.current = null;
+      }, 260);
+    }
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // ignore storage errors in private mode
+    }
+  }, []);
+
+  const toggleDesktopCollapsed = useCallback(() => {
+    setDesktopCollapsed(!desktopCollapsed);
+  }, [desktopCollapsed, setDesktopCollapsed]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const isCollapsed = document.documentElement.getAttribute('data-sidebar-collapsed') === 'true';
+    setDesktopCollapsedState(isCollapsed);
+    return () => {
+      if (animTimerRef.current !== null) {
+        window.clearTimeout(animTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!desktopCollapsed) {
+      setScrolledPastTop(false);
+      return;
+    }
+    let ticking = false;
+    const checkScroll = () => {
+      const next = window.scrollY > 140;
+      setScrolledPastTop((prev) => (prev === next ? prev : next));
+    };
+    checkScroll();
+    const onScroll = () => {
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          checkScroll();
+          ticking = false;
+        });
+        ticking = true;
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [desktopCollapsed]);
 
   const enSlugSet = useMemo(() => new Set(slugsByLocale.en), [slugsByLocale.en]);
   const ruSlugSet = useMemo(() => new Set(slugsByLocale.ru), [slugsByLocale.ru]);
@@ -121,21 +255,39 @@ export function GuideShell({
 
   useEffect(() => {
     if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMobileOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [mobileOpen]);
+
+  const sidebarCtxValue = useMemo<DesktopSidebarContextValue>(
+    () => ({
+      collapsed: desktopCollapsed,
+      setCollapsed: setDesktopCollapsed,
+      toggleCollapsed: toggleDesktopCollapsed,
+    }),
+    [desktopCollapsed, setDesktopCollapsed, toggleDesktopCollapsed]
+  );
 
   const githubUrl = `https://github.com/${config.githubRepo}`;
 
   const renderSidebarInner = (searchRef: React.RefObject<HTMLInputElement | null>, isMobile: boolean) => (
     <div className="flex flex-col h-full bg-[var(--sidebar-bg)] border-r border-[var(--table-border)]">
       {/* Top sidebar block: clean brand typography (no house icon) + Search input */}
-      <div className="p-3.5 border-b border-[var(--table-border)] bg-[var(--card-bg)]/60 space-y-3 flex-shrink-0">
+      <div
+        className={`p-3.5 border-b border-[var(--table-border)] bg-[var(--card-bg)]/60 space-y-3 flex-shrink-0 ${
+          isMobile ? 'pt-[max(0.875rem,env(safe-area-inset-top))]' : ''
+        }`}
+      >
         <div className="flex items-center justify-between gap-2">
           <Link
             href={homeHref}
@@ -148,14 +300,24 @@ export function GuideShell({
             </span>
           </Link>
 
-          {isMobile && (
+          {isMobile ? (
             <button
               type="button"
               onClick={closeMobile}
-              aria-label="Close navigation sidebar"
-              className="w-8 h-8 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--text-page)] inline-flex items-center justify-center cursor-pointer flex-shrink-0"
+              aria-label={ui.closeNavMenu}
+              className="w-9 h-9 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--text-page)] inline-flex items-center justify-center cursor-pointer flex-shrink-0"
             >
               <X className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setDesktopCollapsed(true)}
+              aria-label={ui.collapseSidebar}
+              title={ui.collapseSidebar}
+              className="w-8 h-8 rounded-lg border border-transparent hover:border-[var(--table-border)] hover:bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--accent-primary)] inline-flex items-center justify-center cursor-pointer flex-shrink-0 transition-colors"
+            >
+              <PanelLeftClose className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -171,12 +333,19 @@ export function GuideShell({
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain guide-sidebar-scroll">
         <SidebarNav
           navGroups={navGroups}
+          homeHref={homeHref}
+          locale={locale}
+          isMobile={isMobile}
           onNavigate={isMobile ? closeMobile : undefined}
         />
       </div>
 
       {/* Bottom quick utility links */}
-      <div className="px-3.5 py-2.5 border-t border-[var(--table-border)] bg-[var(--card-bg)]/50 flex items-center justify-between gap-2 flex-shrink-0">
+      <div
+        className={`px-3.5 py-2.5 border-t border-[var(--table-border)] bg-[var(--card-bg)]/50 flex items-center justify-between gap-2 flex-shrink-0 ${
+          isMobile ? 'pb-[max(0.625rem,env(safe-area-inset-bottom))]' : ''
+        }`}
+      >
         <MetaLink
           defaultBaseUrl={config.metaUrl}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--code-bg)] border border-[var(--table-border)] text-[var(--text-page)] hover:border-[var(--accent-border)] hover:text-[var(--accent-primary)] hover:bg-[var(--accent-soft)] transition-colors no-underline hover:no-underline"
@@ -218,74 +387,104 @@ export function GuideShell({
   );
 
   return (
-    <div className="min-h-screen flex flex-col lg:block">
-      {/* Desktop Fixed Left Sidebar */}
-      <aside className="hidden lg:block fixed inset-y-0 left-0 w-[292px] z-40">
-        {renderSidebarInner(desktopSearchRef, false)}
-      </aside>
-
-      {/* Mobile Top Bar */}
-      <header className="lg:hidden sticky top-0 z-40 h-14 px-3 bg-[var(--header-bg)] backdrop-blur-md border-b border-[var(--table-border)] flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          aria-label="Open navigation menu"
-          aria-expanded={mobileOpen}
-          className="w-9 h-9 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--text-page)] inline-flex items-center justify-center cursor-pointer flex-shrink-0"
+    <DesktopSidebarContext.Provider value={sidebarCtxValue}>
+      <div className="min-h-screen flex flex-col lg:block">
+        {/* Desktop Fixed Collapsible Left Sidebar */}
+        <aside
+          ref={desktopSidebarRef}
+          aria-hidden={desktopCollapsed || undefined}
+          className="hidden lg:block fixed inset-y-0 left-0 w-[292px] z-40 guide-desktop-sidebar"
         >
-          <Menu className="w-4 h-4" />
-        </button>
+          {renderSidebarInner(desktopSearchRef, false)}
+        </aside>
 
-        <Link
-          href={homeHref}
-          className="font-display font-bold text-[15px] tracking-tight text-[var(--text-page)] flex items-center gap-1.5 no-underline hover:no-underline truncate select-none"
-        >
-          <span>{config.brandPrefix}</span>
-          <span className="text-[var(--accent-primary)]">{config.brandAccent}</span>
-        </Link>
-
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          {hasRussian && (
-            <Suspense fallback={<LanguageToggle locale={locale} enHref={enHref} ruHref={ruHref} compact />}>
-              <SearchAwareCompactLanguageToggle
-                locale={locale}
-                enHref={enHref}
-                ruHref={ruHref}
-                isSearchRoute={isSearchRoute}
-              />
-            </Suspense>
-          )}
+        {/* Floating desktop restore button when scrolled down with collapsed sidebar */}
+        {desktopCollapsed && scrolledPastTop && (
           <button
             type="button"
-            onClick={() => {
-              setMobileOpen(true);
-              window.setTimeout(() => mobileSearchRef.current?.focus(), 60);
-            }}
-            aria-label={ui.searchAriaLabel}
-            className="w-9 h-9 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--text-page)] inline-flex items-center justify-center cursor-pointer"
+            onClick={() => setDesktopCollapsed(false)}
+            aria-label={ui.expandSidebar}
+            title={ui.expandSidebar}
+            className="hidden lg:inline-flex fixed fab-bottom left-5 z-40 w-9 h-9 items-center justify-center rounded-lg bg-[var(--card-bg)]/95 text-[var(--text-page)] border border-[var(--table-border)] hover:border-[var(--accent-border)] hover:text-[var(--accent-primary)] shadow-sm transition-colors cursor-pointer animate-fade-in"
           >
-            <Search className="w-4 h-4" />
+            <PanelLeftOpen className="w-4 h-4" />
           </button>
-          <ThemeDropdown compact locale={locale} />
-        </div>
-      </header>
+        )}
 
-      {/* Mobile Slide-Over Sidebar Drawer */}
-      {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
+        {/* Mobile Top Bar: brand cleanly left-aligned next to menu trigger */}
+        <header className="lg:hidden sticky top-0 z-40 pt-[env(safe-area-inset-top)] bg-[var(--header-bg)] backdrop-blur-md border-b border-[var(--table-border)]">
+          <div className="h-14 px-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label={ui.openNavMenu}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-guide-drawer"
+              className="w-9 h-9 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--text-page)] active:bg-[var(--accent-soft)] inline-flex items-center justify-center cursor-pointer flex-shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <Link
+              href={homeHref}
+              className="font-display font-bold text-[15px] tracking-tight text-[var(--text-page)] flex items-center gap-1 no-underline hover:no-underline truncate select-none min-w-0"
+            >
+              <span>{config.brandPrefix}</span>
+              <span className="text-[var(--accent-primary)]">{config.brandAccent}</span>
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            {hasRussian && (
+              <Suspense fallback={<LanguageToggle locale={locale} enHref={enHref} ruHref={ruHref} compact />}>
+                <SearchAwareCompactLanguageToggle
+                  locale={locale}
+                  enHref={enHref}
+                  ruHref={ruHref}
+                  isSearchRoute={isSearchRoute}
+                />
+              </Suspense>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(true);
+                window.setTimeout(() => mobileSearchRef.current?.focus(), 80);
+              }}
+              aria-label={ui.searchAriaLabel}
+              className="w-9 h-9 rounded-lg border border-[var(--table-border)] bg-[var(--card-bg)] text-[var(--text-muted)] hover:text-[var(--text-page)] active:bg-[var(--accent-soft)] inline-flex items-center justify-center cursor-pointer"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <ThemeDropdown compact locale={locale} />
+          </div>
+          </div>
+        </header>
+
+        {/* Mobile Slide-Over Sidebar Drawer */}
+        {mobileOpen && (
           <div
-            className="fixed inset-0 bg-black/55 backdrop-blur-[1px]"
-            onClick={() => setMobileOpen(false)}
-            aria-hidden="true"
-          />
-          <aside className="relative z-10 w-[85vw] max-w-[310px] h-full shadow-2xl">
-            {renderSidebarInner(mobileSearchRef, true)}
-          </aside>
-        </div>
-      )}
+            id="mobile-guide-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={ui.openNavMenu}
+            className="lg:hidden fixed inset-0 z-50 flex"
+          >
+            <div
+              className="fixed inset-0 bg-black/55 backdrop-blur-[1px] animate-backdrop-in"
+              onClick={closeMobile}
+              aria-hidden="true"
+            />
+            <aside className="relative z-10 w-[86vw] max-w-[320px] h-full shadow-2xl animate-drawer-in">
+              {renderSidebarInner(mobileSearchRef, true)}
+            </aside>
+          </div>
+        )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 lg:pl-[292px] min-w-0 flex flex-col min-h-screen">{children}</div>
-    </div>
+        {/* Main Content Area */}
+        <div className="flex-1 guide-main-wrap min-w-0 flex flex-col min-h-screen">{children}</div>
+      </div>
+    </DesktopSidebarContext.Provider>
   );
 }

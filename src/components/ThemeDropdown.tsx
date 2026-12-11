@@ -51,8 +51,8 @@ export function ThemeDropdown({
         aria-expanded={open}
         aria-haspopup="menu"
         title={ui.themeLabel}
-        className={`inline-flex items-center gap-1.5 rounded-lg text-xs font-medium leading-none cursor-pointer border transition-colors ${
-          compact ? 'h-9 px-2.5 sm:h-auto sm:py-1.5' : 'px-2.5 py-1.5'
+        className={`inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium leading-none cursor-pointer border transition-colors ${
+          compact ? 'w-9 h-9 sm:w-auto sm:h-9 sm:px-2.5' : 'px-2.5 py-1.5'
         } ${
           open
             ? 'bg-[var(--accent-soft)] text-[var(--text-page)] border-[var(--accent-border)]'
@@ -87,7 +87,7 @@ export function ThemeDropdown({
                   setTheme(item.id);
                   setOpen(false);
                 }}
-                className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-medium text-left transition-colors cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 sm:py-2 text-xs font-medium text-left transition-colors cursor-pointer ${
                   theme === item.id
                     ? 'bg-[var(--accent-soft)] text-[var(--text-page)] font-semibold'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-page)] hover:bg-[var(--code-bg)]'

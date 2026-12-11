@@ -157,7 +157,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
             if (query.trim()) setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          className="flex-1 min-w-0 px-2.5 py-2 bg-transparent text-[13px] leading-snug text-[var(--text-page)] placeholder:text-[var(--text-muted)] placeholder:opacity-100 focus:outline-none"
+          className="flex-1 min-w-0 px-2.5 py-2 bg-transparent text-base lg:text-[13px] leading-snug text-[var(--text-page)] placeholder:text-[var(--text-muted)] placeholder:opacity-100 focus:outline-none"
         />
         {query && (
           <button
@@ -169,9 +169,9 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
               inputRef.current?.focus();
             }}
             aria-label={ui.searchClear}
-            className="mr-1.5 w-5 h-5 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-page)] cursor-pointer"
+            className="mr-1.5 w-7 h-7 lg:w-5 lg:h-5 inline-flex items-center justify-center rounded text-[var(--text-muted)] hover:text-[var(--text-page)] cursor-pointer"
           >
-            <X className="w-3 h-3" />
+            <X className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
           </button>
         )}
       </form>
@@ -203,7 +203,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
                       setOpen(false);
                       onNavigate?.();
                     }}
-                    className={`block px-3 py-2 text-left transition-colors no-underline hover:no-underline ${
+                    className={`block px-3 py-2.5 lg:py-2 text-left transition-colors no-underline hover:no-underline ${
                       idx === activeIndex
                         ? 'bg-[var(--accent-soft)] text-[var(--text-page)]'
                         : 'hover:bg-[var(--code-bg)] text-[var(--text-page)]'
