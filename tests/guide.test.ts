@@ -16,6 +16,7 @@ import {
   buildHomeOverviewGroups,
   buildSectionOverview,
   cleanOverviewDescription,
+  computeSpecialSectionSpans,
 } from '../src/lib/guide-overview';
 import { getAssetsDir, getContentDir, readAssetsManifest } from '../src/lib/guide-store';
 import { getLocaleFromPathname, getUiStrings, localizeHref, stripLocalePrefix } from '../src/lib/i18n';
@@ -709,17 +710,23 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
 
   const homeOverviewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/HomeOverview.tsx'), 'utf8');
   assert.doesNotMatch(homeOverviewSrc, /<MetaLink\b/);
+  assert.doesNotMatch(homeOverviewSrc, /\/search|searchGuides/);
   assert.match(homeOverviewSrc, /home-about-guide/);
+  assert.match(homeOverviewSrc, /computeSpecialSectionSpans/);
 
   const sectionOverviewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SectionOverview.tsx'), 'utf8');
   assert.doesNotMatch(sectionOverviewSrc, /<MetaLink\b/);
 
-  const searchViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SearchPageView.tsx'), 'utf8');
-  const searchHeaderSrc = searchViewSrc.split('<h1')[0];
-  assert.doesNotMatch(searchHeaderSrc, /<MetaLink\b/);
-  assert.match(searchViewSrc, /<MetaLink\b/);
-  assert.match(searchViewSrc, /<DesktopSidebarExpandButton\b/);
-  assert.match(searchViewSrc, /autoFocus=\{!res\.query\}/);
+  // Dedicated search pages and view are intentionally removed (search lives solely in the sidebar)
+  assert.equal(fs.existsSync(path.join(process.cwd(), 'src/app/search/page.tsx')), false);
+  assert.equal(fs.existsSync(path.join(process.cwd(), 'src/app/ru/search/page.tsx')), false);
+  assert.equal(fs.existsSync(path.join(process.cwd(), 'src/components/SearchPageView.tsx')), false);
+
+  const notFoundSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/not-found.tsx'), 'utf8');
+  assert.doesNotMatch(notFoundSrc, /\/search|searchGuides/);
+
+  const nextConfigSrc = fs.readFileSync(path.join(process.cwd(), 'next.config.mjs'), 'utf8');
+  assert.doesNotMatch(nextConfigSrc, /search\.html|destination:\s*['"]\/(?:ru\/)?search['"]/);
 
   const shellSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideShell.tsx'), 'utf8');
   assert.match(shellSrc, /<MetaLink\b/);
@@ -736,13 +743,17 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(shellSrc, /handleDrawerTouchStart/);
   assert.doesNotMatch(shellSrc, /<Home\b/);
   assert.doesNotMatch(shellSrc, /truncate flex items-center/);
+  assert.doesNotMatch(shellSrc, /\/search|isSearchRoute/);
 
   const sidebarSearchSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SidebarSearch.tsx'), 'utf8');
+  assert.match(sidebarSearchSrc, /\/api\/search\?/);
   assert.match(sidebarSearchSrc, /max-h-\[42dvh\]/);
   assert.match(sidebarSearchSrc, /e\.preventDefault\(\);\s*e\.stopPropagation\(\);/);
+  assert.doesNotMatch(sidebarSearchSrc, /['"]\/(?:ru\/)?search['"]/);
 
   const layoutSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/layout.tsx'), 'utf8');
   assert.match(layoutSrc, /denizenm_sidebar_collapsed/);
+  assert.doesNotMatch(layoutSrc, /#020303/);
 
   const footerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideFooter.tsx'), 'utf8');
   assert.doesNotMatch(footerSrc, /\/api\/search|footerSearch|footerSearchApi/);
@@ -758,6 +769,14 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(cssSrc, /guide-page-container/);
   assert.match(cssSrc, /\.guide-prose :not\(pre\) > code[\s\S]*?overflow-wrap:\s*anywhere/);
   assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
+  assert.doesNotMatch(cssSrc, /--bg-page:\s*#020303/);
+  assert.match(cssSrc, /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--bg-page:\s*#0b0c0d/);
+  assert.match(cssSrc, /html\.dark,\s*\.dark\s*\{[\s\S]*?--bg-page:\s*#06090b/);
+
+  assert.equal(getUiStrings('en').themeBlack, 'Dark');
+  assert.equal(getUiStrings('ru').themeBlack, 'Тёмная');
+  assert.equal(getUiStrings('en').themeDark, 'Emerald');
+  assert.equal(getUiStrings('ru').themeDark, 'Изумруд');
 });
 
 test('overview builders, introHtml stripping, clean descriptions, and RU pluralization handle edge cases', () => {
@@ -799,6 +818,20 @@ test('overview builders, introHtml stripping, clean descriptions, and RU plurali
   assert.equal(cleanOverviewDescription('Real overview summary.'), 'Real overview summary.');
   assert.equal(cleanOverviewDescription(''), '');
 
+  // computeSpecialSectionSpans prevents single-item sections from becoming lopsided squares and avoids orphan slots
+  const mkSec = (count: number) => ({ items: Array.from({ length: count }, (_, i) => i) });
+  assert.deepEqual(computeSpecialSectionSpans([]), []);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(1)]), [true]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(2)]), [true]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(0), mkSec(2)]), [true, true]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(1), mkSec(2)]), [true, true]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(2), mkSec(1)]), [true, true]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(2), mkSec(2)]), [false, false]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(2), mkSec(2), mkSec(2)]), [false, false, true]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(2), mkSec(2), mkSec(1), mkSec(3)]), [false, false, true, true]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(2), mkSec(1), mkSec(2), mkSec(2)]), [true, true, false, false]);
+  assert.deepEqual(computeSpecialSectionSpans([mkSec(2), mkSec(2), mkSec(2), mkSec(2)]), [false, false, false, false]);
+
   // RU pluralization for new overview counters
   const ruUi = getUiStrings('ru');
   assert.equal(ruUi.lessonsCount(1), '1 гайд');
@@ -834,6 +867,9 @@ test('overview builders, introHtml stripping, clean descriptions, and RU plurali
     assert.equal(groups.length, 2);
     assert.equal(groups[0].sections.length, 7);
     assert.equal(groups[1].sections.length, 4);
+    assert.deepEqual(computeSpecialSectionSpans(groups[1].sections), [false, false, true, true]);
+    assert.equal(groups[1].sections[2].slug, 'guides/non-denizen');
+    assert.equal(groups[1].sections[2].items.length, 1);
     assert.equal(groups[0].sections[0].chapterNumber, 1);
     assert.equal(groups[0].sections[6].chapterNumber, 7);
     assert.equal(groups[1].sections[0].chapterNumber, undefined);

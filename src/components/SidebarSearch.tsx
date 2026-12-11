@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Search, X, ArrowRight, FileText } from 'lucide-react';
+import { Search, X, FileText } from 'lucide-react';
 import type { GuideSearchResult } from '@/lib/guide-types';
 import { getUiStrings, type GuideLocale } from '@/lib/i18n';
 
@@ -22,6 +22,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GuideSearchResult[]>([]);
+  const [resultsKey, setResultsKey] = useState('');
   const [totalMatches, setTotalMatches] = useState(0);
   const [effectiveQuery, setEffectiveQuery] = useState('');
   const [layoutCorrected, setLayoutCorrected] = useState(false);
@@ -29,6 +30,10 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const listRef = useRef<HTMLUListElement>(null);
+
+  const trimmedQuery = query.trim();
+  const currentKey = trimmedQuery ? `${locale}:${trimmedQuery}` : '';
+  const isStale = Boolean(currentKey) && resultsKey !== currentKey;
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -41,9 +46,9 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
   }, []);
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (!trimmed) {
+    if (!trimmedQuery) {
       setResults([]);
+      setResultsKey('');
       setTotalMatches(0);
       setEffectiveQuery('');
       setLayoutCorrected(false);
@@ -51,33 +56,50 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
       return;
     }
 
+    const requestKey = `${locale}:${trimmedQuery}`;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/search?q=${encodeURIComponent(trimmed)}&limit=8&lang=${encodeURIComponent(locale)}`,
+          `/api/search?q=${encodeURIComponent(trimmedQuery)}&limit=30&lang=${encodeURIComponent(locale)}`,
           { signal: controller.signal }
         );
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!controller.signal.aborted) {
+            setResults([]);
+            setTotalMatches(0);
+            setEffectiveQuery(trimmedQuery);
+            setLayoutCorrected(false);
+            setResultsKey(requestKey);
+          }
+          return;
+        }
         const data = (await res.json()) as {
           results?: GuideSearchResult[];
           total?: number;
           effectiveQuery?: string;
           layoutCorrected?: boolean;
         };
+        if (controller.signal.aborted) return;
         const items = Array.isArray(data.results) ? data.results : [];
         setResults(items);
         setTotalMatches(typeof data.total === 'number' ? data.total : items.length);
-        setEffectiveQuery(data.effectiveQuery || trimmed);
+        setEffectiveQuery(data.effectiveQuery || trimmedQuery);
         setLayoutCorrected(Boolean(data.layoutCorrected));
+        setResultsKey(requestKey);
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
           setResults([]);
           setTotalMatches(0);
+          setEffectiveQuery(trimmedQuery);
+          setLayoutCorrected(false);
+          setResultsKey(requestKey);
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }, 120);
 
@@ -85,7 +107,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, locale]);
+  }, [trimmedQuery, locale]);
 
   useEffect(() => {
     if (activeIndex < 0 || !listRef.current) return;
@@ -93,25 +115,33 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
     itemEl?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
-  const submitFullSearch = () => {
-    const trimmed = query.trim();
-    if (!trimmed) return;
+  const openSelectedResult = () => {
+    if (!trimmedQuery) return;
+    if (isStale) {
+      setOpen(true);
+      return;
+    }
+    const target = activeIndex >= 0 ? results[activeIndex] : results[0];
+    if (!target) {
+      setOpen(true);
+      return;
+    }
     setOpen(false);
+    setActiveIndex(-1);
     onNavigate?.();
-    const searchBase = locale === 'ru' ? '/ru/search' : '/search';
-    router.push(`${searchBase}?q=${encodeURIComponent(trimmed)}`);
+    router.push(target.href);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setOpen(true);
-      setActiveIndex((prev) => (results.length > 0 ? Math.min(prev + 1, results.length - 1) : -1));
+      setActiveIndex((prev) => (!isStale && results.length > 0 ? Math.min(prev + 1, results.length - 1) : -1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((prev) => (prev > -1 ? prev - 1 : -1));
     } else if (e.key === 'Escape') {
-      if (open && query.trim().length > 0) {
+      if (open && trimmedQuery.length > 0) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -120,14 +150,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
       inputRef.current?.blur();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (activeIndex >= 0 && results[activeIndex]) {
-        const target = results[activeIndex];
-        setOpen(false);
-        onNavigate?.();
-        router.push(target.href);
-      } else {
-        submitFullSearch();
-      }
+      openSelectedResult();
     }
   };
 
@@ -136,7 +159,7 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          submitFullSearch();
+          openSelectedResult();
         }}
         className="search-shell relative flex items-center w-full rounded-lg bg-[var(--input-bg)] border border-[var(--table-border-hover)] hover:border-[var(--accent-border)]"
       >
@@ -169,6 +192,11 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
             onClick={() => {
               setQuery('');
               setResults([]);
+              setResultsKey('');
+              setTotalMatches(0);
+              setEffectiveQuery('');
+              setLayoutCorrected(false);
+              setActiveIndex(-1);
               setOpen(false);
               inputRef.current?.focus();
             }}
@@ -180,22 +208,22 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
         )}
       </form>
 
-      {open && query.trim().length > 0 && (
+      {open && trimmedQuery.length > 0 && (
         <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-[var(--card-bg)] border border-[var(--table-border-hover)] shadow-2xl overflow-hidden z-[90] animate-fade-in">
-          {layoutCorrected && effectiveQuery && (
+          {!isStale && layoutCorrected && effectiveQuery && (
             <div className="px-3 py-1.5 text-[11px] bg-[var(--accent-soft)] text-[var(--accent-primary)] border-b border-[var(--row-border)]">
               {ui.layoutCorrectedPrefix} <span className="font-mono font-semibold">{effectiveQuery}</span>
             </div>
           )}
 
-          {loading && results.length === 0 ? (
+          {isStale || (loading && results.length === 0) ? (
             <div className="px-3 py-4 text-xs text-[var(--text-muted)] text-center">{ui.searching}</div>
           ) : results.length === 0 ? (
             <div className="px-3 py-4 text-xs text-[var(--text-muted)] text-center">
-              {ui.noSearchResults(query.trim())}
+              {ui.noSearchResults(trimmedQuery)}
             </div>
           ) : (
-            <ul ref={listRef} className="max-h-[42dvh] lg:max-h-72 overflow-y-auto divide-y divide-[var(--row-border)]">
+            <ul ref={listRef} className="max-h-[42dvh] lg:max-h-80 overflow-y-auto divide-y divide-[var(--row-border)]">
               {results.map((item, idx) => (
                 <li key={item.slug || '__home'}>
                   <Link
@@ -231,18 +259,14 @@ export function SidebarSearch({ locale, onNavigate, inputRef: externalRef }: Sid
             </ul>
           )}
 
-          <button
-            type="button"
-            onClick={submitFullSearch}
-            className="w-full px-3 py-2 text-[11px] font-semibold text-[var(--accent-primary)] bg-[var(--primary-row-bg)] hover:bg-[var(--accent-soft)] border-t border-[var(--row-border)] flex items-center justify-between gap-2 text-left cursor-pointer"
-          >
-            <span className="min-w-0 flex-1 wrap-anywhere">
-              {totalMatches > 0
-                ? ui.seeAllResultsCount(totalMatches, query.trim())
-                : ui.seeAllResults(query.trim())}
-            </span>
-            <ArrowRight className="w-3 h-3 flex-shrink-0" />
-          </button>
+          {!isStale && results.length > 0 && totalMatches > 0 && (
+            <div className="px-3 py-1.5 text-[11px] text-[var(--text-muted)] bg-[var(--primary-row-bg)] border-t border-[var(--row-border)]">
+              <span className="font-mono font-semibold text-[var(--accent-primary)]">
+                {totalMatches > results.length ? `${results.length}/${totalMatches}` : totalMatches}
+              </span>{' '}
+              {ui.foundMatches(totalMatches)}
+            </div>
+          )}
         </div>
       )}
     </div>

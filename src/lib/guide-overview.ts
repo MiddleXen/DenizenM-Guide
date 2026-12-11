@@ -15,6 +15,40 @@ export function cleanOverviewDescription(raw: string | undefined | null): string
   return trimmed;
 }
 
+/**
+ * Computes which sections in a 2-column Special Sections grid should span full width (`md:col-span-2`).
+ * - Single-item (or empty) sections always span full width so they render as balanced compact rows
+ *   instead of tall empty squares beside multi-item siblings.
+ * - Any multi-item section left unpaired in a 2-column row (before a full-width section or at the end)
+ *   is also promoted to full width so no ragged orphan column gaps remain.
+ */
+export function computeSpecialSectionSpans(
+  sections: ReadonlyArray<{ items: ReadonlyArray<unknown> }>
+): boolean[] {
+  const spans = new Array<boolean>(sections.length).fill(false);
+  let pendingHalfIndex: number | null = null;
+
+  for (let i = 0; i < sections.length; i++) {
+    if (sections[i].items.length <= 1) {
+      if (pendingHalfIndex !== null) {
+        spans[pendingHalfIndex] = true;
+        pendingHalfIndex = null;
+      }
+      spans[i] = true;
+    } else if (pendingHalfIndex === null) {
+      pendingHalfIndex = i;
+    } else {
+      pendingHalfIndex = null;
+    }
+  }
+
+  if (pendingHalfIndex !== null) {
+    spans[pendingHalfIndex] = true;
+  }
+
+  return spans;
+}
+
 function buildLessonItems(
   itemSlugs: string[],
   locIndex: LocaleGuideIndex

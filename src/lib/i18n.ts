@@ -38,20 +38,7 @@ export interface GuideUiStrings {
   searching: string;
   noSearchResults: (q: string) => string;
   layoutCorrectedPrefix: string;
-  seeAllResultsCount: (count: number, q: string) => string;
-  seeAllResults: (q: string) => string;
-  searchPageTitle: string;
-  searchPageHeadingPrefix: string;
-  searchPageHeadingAccent: string;
-  searchPageSubtitle: (pages: number) => string;
-  searchPageInputPlaceholder: string;
-  searchButton: string;
   foundMatches: (total: number) => string;
-  forQuery: string;
-  autoConvertedLayout: (raw: string) => string;
-  noMatchingPages: string;
-  tryMetaHintPrefix: string;
-  metaDocsFullName: string;
   metaDocsTitle: string;
   onThisPage: string;
   previous: string;
@@ -80,7 +67,6 @@ export interface GuideUiStrings {
   notFoundTitle: string;
   notFoundDescription: string;
   backHome: string;
-  searchGuides: string;
   switchLanguageAria: string;
   dscriptLabels: {
     green: string;
@@ -140,20 +126,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     searching: 'Searching guides...',
     noSearchResults: (q) => `No guide pages matching “${q}”`,
     layoutCorrectedPrefix: 'Showing results for',
-    seeAllResultsCount: (count, q) => `See all ${count} results for “${q}”`,
-    seeAllResults: (q) => `See all results for “${q}”`,
-    searchPageTitle: 'Search',
-    searchPageHeadingPrefix: 'Search',
-    searchPageHeadingAccent: 'Guides',
-    searchPageSubtitle: (pages) => `Search across ${pages} guide pages, headings, and script examples.`,
-    searchPageInputPlaceholder: 'Search task scripts, flags, loops, world events, NPCs...',
-    searchButton: 'Search',
     foundMatches: (total) => (total === 1 ? 'page' : 'pages'),
-    forQuery: 'for',
-    autoConvertedLayout: (raw) => `(auto-converted keyboard layout from “${raw}”)`,
-    noMatchingPages: 'No matching guide pages found.',
-    tryMetaHintPrefix: 'Try fewer keywords, or search commands & tags directly in',
-    metaDocsFullName: 'DenizenM Meta Documentation',
     metaDocsTitle: 'DenizenM Meta Documentation',
     onThisPage: 'On This Page',
     previous: 'Previous',
@@ -161,7 +134,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     minRead: (min) => `${min} min read`,
     themeLabel: 'Theme',
     selectTheme: 'Select Theme',
-    themeBlack: 'Pitch Black',
+    themeBlack: 'Dark',
     themeDark: 'Emerald',
     themeGraphite: 'Graphite',
     themeLight: 'Light',
@@ -182,7 +155,6 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     notFoundTitle: 'Guide Page Not Found',
     notFoundDescription: 'The guide page you requested does not exist or may have been moved.',
     backHome: 'Back to Guide Home',
-    searchGuides: 'Search Guides',
     switchLanguageAria: 'Switch language',
     dscriptLabels: {
       green: 'Good Script',
@@ -232,20 +204,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     searching: 'Поиск...',
     noSearchResults: (q) => `Ничего не найдено по запросу «${q}»`,
     layoutCorrectedPrefix: 'Показаны результаты для',
-    seeAllResultsCount: (count, q) => `Все результаты (${count}) для «${q}»`,
-    seeAllResults: (q) => `Все результаты для «${q}»`,
-    searchPageTitle: 'Поиск',
-    searchPageHeadingPrefix: 'Поиск по',
-    searchPageHeadingAccent: 'гайдам',
-    searchPageSubtitle: (pages) => `Поиск по ${pages} страницам руководства, заголовкам и примерам скриптов.`,
-    searchPageInputPlaceholder: 'Поиск: task скрипты, флаги, циклы, события, NPC...',
-    searchButton: 'Найти',
     foundMatches: (total) => ruPlural(total, 'страница', 'страницы', 'страниц'),
-    forQuery: 'по запросу',
-    autoConvertedLayout: (raw) => `(раскладка исправлена с «${raw}»)`,
-    noMatchingPages: 'Подходящих страниц не найдено.',
-    tryMetaHintPrefix: 'Попробуйте сократить запрос или поищите команды и теги в',
-    metaDocsFullName: 'документации DenizenM Meta',
     metaDocsTitle: 'Документация DenizenM Meta',
     onThisPage: 'На этой странице',
     previous: 'Назад',
@@ -253,7 +212,7 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     minRead: (min) => `${min} мин чтения`,
     themeLabel: 'Тема',
     selectTheme: 'Выбор темы',
-    themeBlack: 'Чёрная',
+    themeBlack: 'Тёмная',
     themeDark: 'Изумруд',
     themeGraphite: 'Графит',
     themeLight: 'Светлая',
@@ -274,7 +233,6 @@ const UI_STRINGS: Record<GuideLocale, GuideUiStrings> = {
     notFoundTitle: 'Страница не найдена',
     notFoundDescription: 'Запрошенная страница гайда не существует или была перемещена.',
     backHome: 'На главную',
-    searchGuides: 'Поиск по гайдам',
     switchLanguageAria: 'Переключить язык',
     dscriptLabels: {
       green: 'Рабочий скрипт',

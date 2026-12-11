@@ -68,9 +68,7 @@ const nextConfig = {
     return {
       beforeFiles: [
         { source: '/index.html', destination: '/' },
-        { source: '/search.html', destination: '/search' },
         { source: '/ru/index.html', destination: '/ru' },
-        { source: '/ru/search.html', destination: '/ru/search' },
         { source: '/Webhook/Reload', destination: '/webhook/reload' },
         { source: '/Webhook/Reload/', destination: '/webhook/reload' },
       ],
