@@ -805,14 +805,12 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.doesNotMatch(cssSrc, /--bg-page:\s*(?:#020303|#141619)/);
   assert.match(
     cssSrc,
-    /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--bg-page:\s*#080a0a[\s\S]*?--link-color:\s*#10b981[\s\S]*?--card-bg:\s*#101314[\s\S]*?--sidebar-bg:\s*#0c0f10/
+    /html\.theme-black,\s*\.theme-black\s*\{[^}]*--bg-page:\s*#080a0a[^}]*--link-color:\s*#10b981[^}]*--card-bg:\s*#101314[^}]*--sidebar-bg:\s*#0c0f10[^}]*--btn-accent-bg:\s*#059669[^}]*--btn-accent-hover:\s*#10b981[^}]*--header-bg:\s*rgba\(8,\s*10,\s*10,\s*0\.92\)/
   );
-  assert.match(
-    cssSrc,
-    /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--btn-accent-bg:\s*#059669[\s\S]*?--btn-accent-hover:\s*#10b981/
-  );
-  assert.match(cssSrc, /html\.theme-black\s+::-webkit-scrollbar-thumb/);
-  assert.match(cssSrc, /html\.dark,\s*\.dark\s*\{[\s\S]*?--bg-page:\s*#06090b/);
+  assert.match(cssSrc, /\.theme-dot-black\s*\{[^}]*background-color:\s*#0d1011/);
+  assert.match(cssSrc, /html\.theme-black::-webkit-scrollbar-thumb,\s*html\.theme-black\s+::-webkit-scrollbar-thumb/);
+  assert.match(cssSrc, /:root:not\(\.dark\)::-webkit-scrollbar-thumb,\s*:root:not\(\.dark\)\s+::-webkit-scrollbar-thumb/);
+  assert.match(cssSrc, /html\.dark,\s*\.dark\s*\{[^}]*--bg-page:\s*#06090b/);
 
   assert.equal(getUiStrings('en').themeBlack, 'Dark');
   assert.equal(getUiStrings('ru').themeBlack, 'Тёмная');

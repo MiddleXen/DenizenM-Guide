@@ -380,9 +380,11 @@ html.theme-black, html.theme-black body, html.theme-black .guide-sidebar-scroll 
   background: #475569;
   border-radius: 3px;
 }
+html.theme-black::-webkit-scrollbar-thumb,
 html.theme-black ::-webkit-scrollbar-thumb {
   background: #2f3c40;
 }
+:root:not(.dark)::-webkit-scrollbar-thumb,
 :root:not(.dark) ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
 }
