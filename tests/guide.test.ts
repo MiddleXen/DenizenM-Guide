@@ -785,8 +785,8 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
 
   const layoutSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/layout.tsx'), 'utf8');
   assert.match(layoutSrc, /denizenm_sidebar_collapsed/);
-  assert.doesNotMatch(layoutSrc, /#020303/);
-  assert.match(layoutSrc, /color:\s*'#141619'/);
+  assert.doesNotMatch(layoutSrc, /#020303|#141619/);
+  assert.match(layoutSrc, /color:\s*'#080a0a'/);
 
   const footerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideFooter.tsx'), 'utf8');
   assert.doesNotMatch(footerSrc, /\/api\/search|footerSearch|footerSearchApi/);
@@ -802,9 +802,15 @@ test('UI components enforce sidebar title wrapping, disabled code ligatures, key
   assert.match(cssSrc, /guide-page-container/);
   assert.match(cssSrc, /\.guide-prose :not\(pre\) > code[\s\S]*?overflow-wrap:\s*anywhere/);
   assert.doesNotMatch(cssSrc, /\.guide-local-toc/);
-  assert.doesNotMatch(cssSrc, /--bg-page:\s*#020303/);
-  assert.match(cssSrc, /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--bg-page:\s*#141619/);
-  assert.match(cssSrc, /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--btn-accent-bg:\s*#047857[\s\S]*?--btn-accent-hover:\s*#05825a/);
+  assert.doesNotMatch(cssSrc, /--bg-page:\s*(?:#020303|#141619)/);
+  assert.match(
+    cssSrc,
+    /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--bg-page:\s*#080a0a[\s\S]*?--link-color:\s*#10b981[\s\S]*?--card-bg:\s*#101314[\s\S]*?--sidebar-bg:\s*#0c0f10/
+  );
+  assert.match(
+    cssSrc,
+    /html\.theme-black,\s*\.theme-black\s*\{[\s\S]*?--btn-accent-bg:\s*#059669[\s\S]*?--btn-accent-hover:\s*#10b981/
+  );
   assert.match(cssSrc, /html\.theme-black\s+::-webkit-scrollbar-thumb/);
   assert.match(cssSrc, /html\.dark,\s*\.dark\s*\{[\s\S]*?--bg-page:\s*#06090b/);
 
